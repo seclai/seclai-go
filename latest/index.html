@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Seclai Go SDK Docs (v1.11.0)</title>
+  <title>Seclai Go SDK Docs (v1.12.0)</title>
   <style>
     :root { color-scheme: light dark; }
     body { max-width: 960px; margin: 0 auto; padding: 24px; font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; }
@@ -15,7 +15,7 @@
 </head>
 <body>
   <h1>Seclai Go SDK</h1>
-  <p class="meta">Version: <code>1.11.0</code></p>
+  <p class="meta">Version: <code>1.12.0</code></p>
   <p class="meta">Generated from <code>go doc</code>.</p>
   <pre><code>
 === github.com/seclai/seclai-go ===
@@ -226,6 +226,35 @@ const DefaultSsoRegion = &#34;us-west-2&#34;
 
 VARIABLES
 
+var ErrDefaultStreamTimeout error = defaultStreamTimeoutError{}
+    ErrDefaultStreamTimeout is in the chain of the
+    timeout error that Client.RunStreamingAgentAndWait and
+    Client.RunStreamingAgentAndWaitWithOptions return when the 60s deadline they
+    give a ctx without one passes, whether before or after the response headers
+    arrive. An *APIStatusError whose body read the deadline cut is returned as
+    it is. With ErrorOnIncomplete, once the stream has opened, the error is a
+    *StreamingError whose Err holds it. Client.RunStreamingAgent adds no default
+    deadline, so its errors never match it.
+
+    To tell which client-side timeout ended a stream method, test in this order:
+
+     1. errors.Is(err, ErrDefaultStreamTimeout): the SDK&#39;s 60s default passed.
+     2. ctx.Err() != nil, on the ctx you passed: your ctx ended, by its deadline
+        or by being cancelled.
+     3. Otherwise, errors.As finds a net.Error whose Timeout() is true: any
+        other timeout, such as the HTTP client&#39;s Timeout, the default client&#39;s
+        30s wait for a stream&#39;s response headers, or a transport timeout.
+
+    errors.Is(err, context.DeadlineExceeded) does not tell them apart: it holds
+    for the first, and for the second when your ctx&#39;s deadline passed, and for
+    the HTTP client&#39;s Timeout it depends on the Go version. A timeout event from
+    the server is none of these: the wait helpers return it as a *StreamingError
+    whose Err is nil.
+
+    ErrDefaultStreamTimeout itself matches context.DeadlineExceeded and is a
+    net.Error whose Timeout() is true, as the error for this deadline was before
+    it existed.
+
 var KnownAPIVersions = []string{
 	APIVersion20260701,
 	APIVersion20260727,
@@ -263,9 +292,27 @@ func DeleteSsoCache(configDir string, profile *SsoProfile) error
 func IsTokenValid(entry *SsoCacheEntry) bool
     IsTokenValid checks if a cached token is still valid (with 30s buffer).
 
+func LoadSsoProfile(configDir, profileName string) (*SsoProfile, error)
+    LoadSsoProfile reads the config file and resolves a profile. Always returns
+    a valid profile — missing config values fall back to environment variable
+    overrides (SECLAI_SSO_DOMAIN, SECLAI_SSO_CLIENT_ID, SECLAI_SSO_REGION),
+    then built-in production defaults.
+
+func NewClient(opts Options) (*Client, error)
+    NewClient constructs a new Client.
+
+    Returns ConfigurationError if credentials are missing or if the base URL is
+    invalid.
+
 func ParseIni(r io.Reader) map[string]map[string]string
     ParseIni parses an AWS-style INI config into sections. [default] stays as
     &#34;default&#34;; [profile X] becomes &#34;X&#34;.
+
+func ReadSsoCache(configDir string, profile *SsoProfile) (*SsoCacheEntry, error)
+    ReadSsoCache reads a cached token file.
+
+func RefreshToken(ctx context.Context, profile *SsoProfile, refreshToken string, hc *http.Client) (*SsoCacheEntry, error)
+    RefreshToken exchanges a refresh token for new credentials via Cognito.
 
 func WriteSsoCache(configDir string, profile *SsoProfile, entry *SsoCacheEntry) error
     WriteSsoCache atomically writes a cache entry.
@@ -392,14 +439,20 @@ type AgentRunAttemptResponse = generated.AgentRunAttemptResponse
     AgentRunAttemptResponse describes a single attempt within an agent run step.
 
 type AgentRunEvent struct {
-	// Event is the SSE event type (e.g. &#34;init&#34;, &#34;update&#34;, &#34;result&#34;, &#34;done&#34;).
-	// &#34;result&#34; carries the run once it has reported its result
-	// (ResultReportedAt is set and Output is the answer); it comes before
-	// &#34;done&#34;, possibly while later steps still run.
+	// Event is the SSE event type, such as &#34;init&#34;, &#34;status&#34;, &#34;update&#34;,
+	// &#34;result&#34;, &#34;done&#34;, &#34;stream_token&#34;, or &#34;error&#34; or &#34;timeout&#34;, with which
+	// the server ends a stream that did not finish. &#34;result&#34; carries the run
+	// once it has reported its result (ResultReportedAt is set and Output is
+	// the answer); it comes before &#34;done&#34;, possibly while later steps still
+	// run.
 	Event string
 	// Data is the raw JSON data payload.
 	Data string
-	// Run is the parsed AgentRunResponse if the data could be decoded.
+	// Run is the parsed AgentRunResponse of a run snapshot or status change
+	// (&#34;init&#34;, &#34;status&#34;, &#34;update&#34;, &#34;result&#34; or &#34;done&#34;) when its data could
+	// be decoded, and for &#34;error&#34; and &#34;timeout&#34; when their data could be
+	// decoded, whose Run has RunId from their run_id and Status empty. It is
+	// nil for other events, such as &#34;stream_token&#34;.
 	Run *AgentRunResponse
 }
     AgentRunEvent is a single event from an SSE agent run stream.
@@ -567,12 +620,6 @@ type Client struct {
 	// Has unexported fields.
 }
     Client is the Seclai Go SDK client.
-
-func NewClient(opts Options) (*Client, error)
-    NewClient constructs a new Client.
-
-    Returns ConfigurationError if credentials are missing or if the base URL is
-    invalid.
 
 func (c *Client) AcceptAiAssistantPlan(ctx context.Context, conversationID string, body AiAssistantAcceptRequest) (*AiAssistantAcceptResponse, error)
     AcceptAiAssistantPlan accepts a top-level AI assistant plan.
@@ -1430,11 +1477,20 @@ func (c *Client) RunStreamingAgent(ctx context.Context, agentID string, body Age
     yields SSE events as they arrive. The channel is closed when the stream ends
     or when ctx is cancelled. Take the run&#39;s answer from the &#34;result&#34; event&#39;s
     Run; the &#34;done&#34; event&#39;s Run is the terminal snapshot, and its Status says
-    whether the whole run succeeded, which can still fail after its result.
+    whether the whole run succeeded, which can still fail after its result. When
+    the run&#39;s stream fails on the server, or times out there, the server sends
+    an &#34;error&#34; or &#34;timeout&#34; event in place of &#34;done&#34; and closes the stream;
+    the channel yields it like any other event.
 
     When the server answers with plain JSON instead of an SSE stream,
     the channel yields only a &#34;done&#34; event, so done may be the only event:
     read the answer from its Run.
+
+    The stream is bounded by ctx, to which this method adds no default deadline,
+    and by the Timeout of an [Options.HTTPClient] you supply. The default
+    client&#39;s Timeout does not apply to the stream; see [Options.HTTPClient].
+    ErrDefaultStreamTimeout says how to tell a ctx deadline from the HTTP
+    client&#39;s Timeout.
 
     The caller should range over the returned channel:
 
@@ -1455,16 +1511,27 @@ func (c *Client) RunStreamingAgentAndWaitWithOptions(ctx context.Context, agentI
     RunStreamingAgentAndWaitWithOptions runs an agent in priority mode and waits
     for completion.
 
-    This method calls POST /agents/{agent_id}/runs/stream and consumes
-    Server-Sent Events (SSE). It returns when the stream emits an `event:
-    done` message whose `data:` field contains the final run payload,
-    or, with opts.ReturnOnResult, the `event: result` one (see
-    RunStreamingAgentAndWaitOptions).
+    This method calls POST /agents/{agent_id}/runs/stream and reads the
+    events as Client.RunStreamingAgent does. It returns when the stream
+    emits an `event: done` message whose `data:` field contains the final
+    run payload, or, with opts.ReturnOnResult, the `event: result` one (see
+    RunStreamingAgentAndWaitOptions). When the server answers with plain
+    JSON instead of an SSE stream, that run is returned as the done one;
+    with opts.ErrorOnIncomplete, a run that has not finished (its Status is not
+    terminal, and it has not reported its result with opts.ReturnOnResult) is
+    returned together with a *StreamingError whose Run is that run.
 
     The latest snapshot read is the `event: result` run if one arrived
-    (ResultReportedAt is set and Output is the answer), else the `event: init`
-    one, else nil. If the stream ends or breaks before the event it waits for,
-    or the timeout passes:
+    (ResultReportedAt is set and Output is the answer), else the `event:
+    init` one, else nil.
+
+    When the server ends the stream with `event: error` or `event: timeout`,
+    the latest snapshot is returned together with a *StreamingError whose Run is
+    that snapshot, in both modes; for `error`, its Message includes the server&#39;s
+    error text.
+
+    If the stream ends or breaks before the event it waits for, or the timeout
+    passes:
 
       - By default (the released behaviour), a stream that ends returns the
         latest snapshot with a nil error, though the run may not have finished:
@@ -1477,9 +1544,12 @@ func (c *Client) RunStreamingAgentAndWaitWithOptions(ctx context.Context, agentI
         *StreamingError whose Run is that snapshot, and cancelling ctx returns
         the latest snapshot with ctx.Err() instead.
 
-    Whichever bound passes first ends the wait: ctx&#39;s deadline (60s by default
-    when ctx has none), or the HTTP client&#39;s Timeout (30s with the default
-    client; see [Options.HTTPClient]).
+    The wait is bounded by ctx&#39;s deadline, 60s by default when ctx has none,
+    and by the Timeout of an [Options.HTTPClient] you supply. The default
+    client&#39;s Timeout does not apply to the stream; see [Options.HTTPClient].
+    When the 60s default ends the wait, the error, or a *StreamingError&#39;s Err,
+    matches ErrDefaultStreamTimeout; it says how to tell the kinds of timeout
+    apart.
 
     body.IncludeReasoning and body.IncludeCommentary are not sent: this method
     reads only the run snapshots, so reasoning and commentary events would
@@ -2640,9 +2710,14 @@ type Options struct {
 	APIVersion string
 
 	// HTTPClient is used for requests. Defaults to a client with a 30s timeout.
-	// Its Timeout, the 30s default included, also bounds reading a stream.
-	// How timeouts and body-read errors are reported is being reworked; see
-	// https://github.com/seclai/seclai-go/issues/21.
+	//
+	// The default client&#39;s Timeout does not apply to [Client.RunStreamingAgent],
+	// [Client.RunStreamingAgentAndWaitWithOptions] or the file downloads
+	// ([Client.DownloadAgentRunAttachment] and its WithOptions form,
+	// [Client.DownloadSourceExport], [Client.DownloadContentAttachment]): they
+	// are bounded by ctx instead, and waiting for their response headers by
+	// 30s. A client you supply is used as it is for them too, so its Timeout,
+	// if set, also cuts a stream or download when it passes.
 	HTTPClient *http.Client
 }
     Options configure a Client.
@@ -2886,12 +2961,6 @@ type SsoCacheEntry struct {
 }
     SsoCacheEntry represents cached SSO tokens on disk.
 
-func ReadSsoCache(configDir string, profile *SsoProfile) (*SsoCacheEntry, error)
-    ReadSsoCache reads a cached token file.
-
-func RefreshToken(ctx context.Context, profile *SsoProfile, refreshToken string, hc *http.Client) (*SsoCacheEntry, error)
-    RefreshToken exchanges a refresh token for new credentials via Cognito.
-
 type SsoProfile struct {
 	// SsoAccountID is the AWS Cognito account ID.
 	SsoAccountID string
@@ -2903,12 +2972,6 @@ type SsoProfile struct {
 	SsoDomain string
 }
     SsoProfile holds resolved SSO settings from the config file.
-
-func LoadSsoProfile(configDir, profileName string) (*SsoProfile, error)
-    LoadSsoProfile reads the config file and resolves a profile. Always returns
-    a valid profile — missing config values fall back to environment variable
-    overrides (SECLAI_SSO_DOMAIN, SECLAI_SSO_CLIENT_ID, SECLAI_SSO_REGION),
-    then built-in production defaults.
 
 type StandaloneTestCompactionRequest = generated.StandaloneTestCompactionRequest
     StandaloneTestCompactionRequest is the request body for testing compaction
@@ -2925,16 +2988,18 @@ type StreamingError struct {
 	RunID string
 	// Run is the latest run snapshot read before the failure, or nil.
 	Run *AgentRunResponse
-	// Err is the underlying cause, or nil when the stream simply ended.
+	// Err is the underlying cause, or nil when the stream simply ended or
+	// the server ended it with an error or timeout event.
 	Err error
 }
     StreamingError indicates a failure during an SSE streaming operation.
 
     When Client.RunStreamingAgentAndWaitWithOptions with ErrorOnIncomplete times
     out, or its stream ends or breaks, after the stream has opened and before
-    the done event, Run holds the latest snapshot it read: the result event&#39;s
-    run if one arrived (its Output is the answer), else the init one, else nil.
-    Unwrap gives the underlying cause.
+    the done event, and in either mode when the server ends the stream with an
+    error or timeout event, Run holds the latest snapshot it read: the result
+    event&#39;s run if one arrived (its Output is the answer), else the init one,
+    else nil. Unwrap gives the underlying cause.
 
 func (e *StreamingError) Error() string
 
