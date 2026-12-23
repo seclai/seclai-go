@@ -22,6 +22,7 @@ var requestBodies = map[string]any{
 	"AddEmailDomainRequest":                                          generated.AddEmailDomainRequest{},
 	"AgentRunRequest":                                                generated.AgentRunRequest{},
 	"AgentRunStreamRequest":                                          generated.AgentRunStreamRequest{},
+	"AgentVersionTagRequest":                                         generated.AgentVersionTagRequest{},
 	"BlockEmailSenderRequest":                                        generated.BlockEmailSenderRequest{},
 	"ChangeStatusRequest":                                            generated.ChangeStatusRequest{},
 	"CloudDriveUpdateRequest":                                        generated.CloudDriveUpdateRequest{},

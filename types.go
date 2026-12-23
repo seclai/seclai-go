@@ -100,11 +100,50 @@ type AgentExampleListResponse = generated.AgentExampleListResponse
 // AgentDefinitionResponse is the agent's step workflow definition.
 type AgentDefinitionResponse = generated.AgentDefinitionResponse
 
+// RunSettingsResponse is the settings an agent version runs with, such as its
+// trigger input, metadata and accepted attachments (the RunSettings of an
+// [AgentDefinitionResponse]).
+type RunSettingsResponse = generated.RunSettingsResponse
+
 // AgentExportResponse is a portable JSON snapshot of an agent definition.
 type AgentExportResponse = generated.AgentExportResponse
 
-// UpdateAgentDefinitionRequest is the request body for updating an agent definition.
+// UpdateAgentDefinitionRequest is the request body for updating an agent
+// definition. Set ExpectedChangeId to the LatestChangeId of the last
+// [Client.GetAgentDefinition]. A nil AutoPromote is not sent, and the saved
+// version becomes live.
 type UpdateAgentDefinitionRequest = generated.UpdateAgentDefinitionRequest
+
+// ── Agent Versions ──────────────────────────────────────────────────────────
+
+// AgentVersionListResponse is a page of an agent's versions, newest first.
+type AgentVersionListResponse = generated.AgentVersionListResponse
+
+// AgentVersionResponse is one saved version of an agent.
+type AgentVersionResponse = generated.AgentVersionResponse
+
+// AgentVersionPromotionResponse is how a version went live.
+type AgentVersionPromotionResponse = generated.AgentVersionPromotionResponse
+
+// AgentVersionPromoteResponse is the result of [Client.PromoteAgentVersion].
+type AgentVersionPromoteResponse = generated.AgentVersionPromoteResponse
+
+// AgentVersionLedgerResponse is a page of an agent's version history: the moves
+// of its live version and of its version tags, newest first.
+type AgentVersionLedgerResponse = generated.AgentVersionLedgerResponse
+
+// AgentVersionLedgerEntryResponse is one move of the live version or of a tag.
+type AgentVersionLedgerEntryResponse = generated.AgentVersionLedgerEntryResponse
+
+// AgentVersionTagResponse is the result of [Client.SetAgentVersionTag] and
+// [Client.RemoveAgentVersionTag].
+type AgentVersionTagResponse = generated.AgentVersionTagResponse
+
+// VersionTagNameListResponse is a page of the version tag names the account uses.
+type VersionTagNameListResponse = generated.VersionTagNameListResponse
+
+// VersionTagNameResponse is one version tag name.
+type VersionTagNameResponse = generated.VersionTagNameResponse
 
 // ── Accepted Attachments ────────────────────────────────────────────────────
 

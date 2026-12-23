@@ -149,7 +149,7 @@ baseline applies and responses keep their current shapes. Upgrading this module
 alone never changes the wire contract.
 
 Known versions are package constants (`APIVersion20260701` through
-`APIVersion20261119`, one per version in the table below, plus
+`APIVersion20261205`, one per version in the table below, plus
 `APIVersionDefault`, `APIVersionLatest` and `KnownAPIVersions`). A version
 this release was **not** built against makes `NewClient` fail: a newer version
 can reshape responses, and this client would decode them incorrectly rather than
@@ -248,6 +248,8 @@ this client decodes; its row says how:
 | `2026-11-09` | `APIVersion20261109` | `ListAgentExamples` takes `Query` as a description of what the agent should do and ranks entries by how well they match it, by words and meaning, best first; a query of several words that are all filler ("create an agent") counts as no query. Older versions keep only entries containing every word |
 | `2026-11-14` | `APIVersion20261114` | Starting a run of an agent whose definition fails to validate, with `RunAgent`, `RunStreamingAgent` or the helpers built on them, returns a 409 and starts no run. Older versions return the run, already failed with the validation error as its cause |
 | `2026-11-19` | `APIVersion20261119` | `CreateAlertConfig` accepts the agent alert type `step_failure_continued` |
+| `2026-12-04` | `APIVersion20261204` | `GetNonManualEvaluationSummaryWithOptions` refuses with a 400 a `StartDate` after `EndDate`, or after today (UTC) when `EndDate` is empty. Older versions return an all-zero summary |
+| `2026-12-05` | `APIVersion20261205` | A definition write, other than an import of `ExportAgent` output (which carries `exported_at`), that newly enables provider tools, media generation or a cloud drive on a `prompt_call` whose model has no tool use is refused, and `ListModels` and `GetModel` return no `ToolsEnabled` for such a model. Older versions save the step and list the tools |
 
 ## Typed responses
 
@@ -309,8 +311,8 @@ _ = client.DeleteAgent(ctx, "agent_id")
 // Definition (step workflow)
 def, _ := client.GetAgentDefinition(ctx, "agent_id")
 _, _ = client.UpdateAgentDefinition(ctx, "agent_id", seclai.UpdateAgentDefinitionRequest{
-	// Steps: ...,
-	// ChangeId: def.ChangeId,
+	Definition:       def.Definition,      // with your changes
+	ExpectedChangeId: *def.LatestChangeId, // 409 when a newer version was saved since
 })
 
 // Export / import an agent
@@ -392,6 +394,87 @@ if _, err := client.UpdateAgent(ctx, "agent_id", seclai.UpdateAgentRequest{
 	fmt.Println(err)
 }
 ```
+
+### Agent versions
+
+A version holds an agent's workflow, the trigger settings a run reads and the
+model upgrade and rollback settings; a change to one of those saves a new
+version. The **live** version runs when a caller names none; the **latest** is
+what an update is based on. A tag such as `prod` names one version, and moves
+when you set it on another.
+
+Listing, promoting and tagging versions, naming a version other than `live` to
+run or read, and saving with `AutoPromote` false require a plan with agent
+versioning; without one they answer 403.
+
+<!-- sdksync:check -->
+```go
+versions, err := client.ListAgentVersions(ctx, "agent_id", seclai.ListOptions{Limit: 20})
+if err != nil {
+	fmt.Println(err)
+	return
+}
+for _, v := range versions.Data { // newest first
+	fmt.Println(v.Id, v.IsLive, v.IsLatest, v.Tags)
+}
+
+// Save a draft: a new latest version that does not go live.
+def, err := client.GetAgentDefinition(ctx, "agent_id")
+if err != nil || def.LatestChangeId == nil {
+	return
+}
+goLive := false
+draft, err := client.UpdateAgentDefinition(ctx, "agent_id", seclai.UpdateAgentDefinitionRequest{
+	Definition:       def.Definition, // with your changes
+	ExpectedChangeId: *def.LatestChangeId,
+	AutoPromote:      &goLive,
+})
+if err != nil {
+	fmt.Println(err)
+	return
+}
+
+// Tag it, and run it by the tag. A version ID and "latest" work too.
+if _, err := client.SetAgentVersionTag(ctx, "agent_id", "staging", draft.ChangeId); err != nil {
+	fmt.Println(err)
+	return
+}
+input, tag := "Hello", "staging"
+run, err := client.RunAgent(ctx, "agent_id", seclai.AgentRunRequest{Input: &input, VersionId: &tag})
+if err != nil {
+	fmt.Println(err)
+	return
+}
+fmt.Println(run.RunId)
+
+// Make it live. Warnings lists what the version leaves uncovered or broken.
+promoted, err := client.PromoteAgentVersion(ctx, "agent_id", draft.ChangeId)
+if err != nil {
+	fmt.Println(err)
+	return
+}
+fmt.Println(promoted.LiveVersionId, promoted.Warnings)
+```
+
+`GetAgentDefinitionWithOptions` reads the definition of a version ID, a tag,
+`live` or `latest`. `ListAgentVersionHistory` lists the moves of the live version
+and of tags, `RemoveAgentVersionTag` removes a tag, and `ListVersionTagNames`
+lists the tag names used across the account.
+
+`ListAgentRuns`, `ListAlerts`, `ListEvaluationResultsWithOptions`,
+`ListAgentEvaluationResultsWithOptions` and `ListEvaluationRunsWithOptions` take a
+`VersionID`, and `SearchAgentRuns` a `VersionId`, to keep what belongs to one
+version. These take a version ID, not a tag, and work on every plan.
+
+`SetAcceptedAttachments` and `SetMetadataKeys` also save a version, as do
+`UpdateAgent` when it changes the workflow or the `PromptModelAuto…` settings, and
+`SetSlackTriggerConfig` when it changes `Form`, `Visibility`,
+`IncludeInvokerEmail` or `NotifyFailureAfterAnswer`. For those changes their
+requests take the same `AutoPromote`, and an `ExpectedChangeId`, which a false
+`AutoPromote` requires. It is a UUID: parse `LatestChangeId` with `uuid.Parse`
+from `github.com/google/uuid`. Everything else those two methods set, such as an
+agent's name and run limits or a Slack trigger's alias and channels, takes effect
+at once whatever `AutoPromote` is.
 
 ### Agent runs
 

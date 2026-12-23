@@ -71,11 +71,17 @@ const (
 	// APIVersion20261119 is the 2026-11-19 API version.
 	APIVersion20261119 = "2026-11-19"
 
+	// APIVersion20261204 is the 2026-12-04 API version.
+	APIVersion20261204 = "2026-12-04"
+
+	// APIVersion20261205 is the 2026-12-05 API version.
+	APIVersion20261205 = "2026-12-05"
+
 	// APIVersionDefault is the baseline applied to an unpinned, header-less caller.
 	APIVersionDefault = APIVersion20260701
 
 	// APIVersionLatest is the newest version known to this SDK release. It may lag the server.
-	APIVersionLatest = APIVersion20261119
+	APIVersionLatest = APIVersion20261205
 )
 
 // KnownAPIVersions lists every version this release was built against, oldest first.
@@ -100,6 +106,8 @@ var KnownAPIVersions = []string{
 	APIVersion20261109,
 	APIVersion20261114,
 	APIVersion20261119,
+	APIVersion20261204,
+	APIVersion20261205,
 }
 
 // isKnownAPIVersion reports whether v is one this release understands.

@@ -653,6 +653,12 @@ func (c *Client) GetAgent(ctx context.Context, agentID string) (*AgentSummaryRes
 }
 
 // UpdateAgent updates an agent.
+//
+// A change to the workflow (AgentDefinition) or to the PromptModelAuto settings
+// saves a new version. For those, AutoPromote pointing to false saves it without
+// making it live, and requires ExpectedChangeId, the agent's latest version, and
+// a plan with agent versioning. The name, description, run limits and evaluation
+// settings are not versioned: they take effect at once whatever AutoPromote is.
 func (c *Client) UpdateAgent(ctx context.Context, agentID string, body UpdateAgentRequest) (*AgentSummaryResponse, error) {
 	var out AgentSummaryResponse
 	if err := c.do(ctx, http.MethodPut, fmt.Sprintf("/agents/%s", pathSegment(agentID)), nil, body, nil, &out); err != nil {
@@ -733,16 +739,45 @@ func (c *Client) PreviewImportAgent(ctx context.Context, body AgentImportPreview
 
 // ── Agent Definitions ───────────────────────────────────────────────────────
 
-// GetAgentDefinition retrieves the definition (step configuration) for an agent.
+// GetAgentDefinition retrieves the latest definition (step configuration) of an
+// agent. Pass its LatestChangeId as ExpectedChangeId to
+// [Client.UpdateAgentDefinition].
+//
+// Use [Client.GetAgentDefinitionWithOptions] to read another version.
 func (c *Client) GetAgentDefinition(ctx context.Context, agentID string) (*AgentDefinitionResponse, error) {
+	return c.GetAgentDefinitionWithOptions(ctx, agentID, GetAgentDefinitionOptions{})
+}
+
+// GetAgentDefinitionOptions controls query parameters for
+// [Client.GetAgentDefinitionWithOptions].
+type GetAgentDefinitionOptions struct {
+	// VersionID is the version to read: a version ID, a version tag, "live" or
+	// "latest". Empty reads the latest. Anything but "live" requires a plan with
+	// agent versioning.
+	VersionID string
+}
+
+// GetAgentDefinitionWithOptions retrieves the definition of one version of an
+// agent. ChangeId is the version returned; an update is based on LatestChangeId.
+func (c *Client) GetAgentDefinitionWithOptions(ctx context.Context, agentID string, opts GetAgentDefinitionOptions) (*AgentDefinitionResponse, error) {
+	q := map[string]string{}
+	setQueryValues(q, map[string]string{
+		"version_id": opts.VersionID,
+	})
 	var out AgentDefinitionResponse
-	if err := c.do(ctx, http.MethodGet, fmt.Sprintf("/agents/%s/definition", pathSegment(agentID)), nil, nil, nil, &out); err != nil {
+	if err := c.do(ctx, http.MethodGet, fmt.Sprintf("/agents/%s/definition", pathSegment(agentID)), q, nil, nil, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
 }
 
-// UpdateAgentDefinition updates the definition for an agent.
+// UpdateAgentDefinition saves a new version of an agent's definition.
+//
+// Set ExpectedChangeId to the LatestChangeId of the last
+// [Client.GetAgentDefinition]; the API answers 409 when a newer version was
+// saved since, including one that changed only a trigger's settings. The saved
+// version becomes live unless AutoPromote points to false, which requires a plan
+// with agent versioning.
 func (c *Client) UpdateAgentDefinition(ctx context.Context, agentID string, body UpdateAgentDefinitionRequest) (*AgentDefinitionResponse, error) {
 	var out AgentDefinitionResponse
 	if err := c.do(ctx, http.MethodPut, fmt.Sprintf("/agents/%s/definition", pathSegment(agentID)), nil, body, nil, &out); err != nil {
@@ -751,9 +786,120 @@ func (c *Client) UpdateAgentDefinition(ctx context.Context, agentID string, body
 	return &out, nil
 }
 
+// ── Agent Versions ──────────────────────────────────────────────────────────
+
+// ListAgentVersions lists an agent's versions, newest first, saying which is
+// live (runs when no version is named) and which is latest (what an update is
+// based on). A version holds the workflow, the trigger settings a run reads and
+// the model upgrade and rollback settings; a change to one of those saves one.
+//
+// Requires a plan with agent versioning; the API answers 403 without one.
+func (c *Client) ListAgentVersions(ctx context.Context, agentID string, opts ListOptions) (*AgentVersionListResponse, error) {
+	var out AgentVersionListResponse
+	if err := c.do(ctx, http.MethodGet, fmt.Sprintf("/agents/%s/versions", pathSegment(agentID)), listQuery(opts.Page, opts.Limit), nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListAgentVersionHistory lists the recorded moves of an agent's live version
+// and of its version tags, newest first. An entry with a nil Tag is a move of
+// the live version.
+//
+// Requires a plan with agent versioning; the API answers 403 without one.
+func (c *Client) ListAgentVersionHistory(ctx context.Context, agentID string, opts ListOptions) (*AgentVersionLedgerResponse, error) {
+	var out AgentVersionLedgerResponse
+	if err := c.do(ctx, http.MethodGet, fmt.Sprintf("/agents/%s/version-history", pathSegment(agentID)), listQuery(opts.Page, opts.Limit), nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// PromoteAgentVersion makes a version live, so every run that names no version
+// runs it. Runs already in flight keep theirs. versionID is a version ID, not a
+// tag.
+//
+// A promotion is not refused for what the version references: Warnings lists
+// what it leaves uncovered or broken. Requires a plan with agent versioning; the
+// API answers 403 without one.
+func (c *Client) PromoteAgentVersion(ctx context.Context, agentID, versionID string) (*AgentVersionPromoteResponse, error) {
+	var out AgentVersionPromoteResponse
+	if err := c.do(ctx, http.MethodPost, fmt.Sprintf("/agents/%s/versions/%s/promote", pathSegment(agentID), pathSegment(versionID)), nil, nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// checkVersionTag refuses a tag that would address another endpoint. A server or
+// proxy that decodes %2E%2E before resolving dot segments would read
+// DELETE /agents/{id}/version-tags/.. as DELETE /agents/{id}.
+func checkVersionTag(tag string) error {
+	switch strings.TrimSpace(tag) {
+	case "", ".", "..":
+		return &ConfigurationError{Message: fmt.Sprintf("version tag %q is not a valid tag name", tag)}
+	}
+	return nil
+}
+
+// SetAgentVersionTag puts a tag on a version, moving it there when another
+// version of the agent has it. Callers that run by the tag then run this
+// version; the live version does not move. versionID is a version ID, not a tag.
+//
+// A tag is 1 to 64 letters, digits, ".", "_" and "-", starting with a letter or
+// digit, and is stored lowercase. "live", "latest" and version IDs are not tags;
+// the API answers 422 for an invalid name.
+// A blank tag, "." or ".." is refused with a [*ConfigurationError] before
+// anything is sent.
+// Requires a plan with agent versioning; the API answers 403 without one.
+func (c *Client) SetAgentVersionTag(ctx context.Context, agentID, tag, versionID string) (*AgentVersionTagResponse, error) {
+	if err := checkVersionTag(tag); err != nil {
+		return nil, err
+	}
+	body := struct {
+		VersionID string `json:"version_id"`
+	}{versionID}
+	var out AgentVersionTagResponse
+	if err := c.do(ctx, http.MethodPut, fmt.Sprintf("/agents/%s/version-tags/%s", pathSegment(agentID), pathSegment(tag)), nil, body, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RemoveAgentVersionTag removes a version tag from an agent. A run naming the
+// tag is then refused as not found; Warnings lists the agents whose call_agent
+// steps name it. A blank tag, "." or ".." is refused with a
+// [*ConfigurationError] before anything is sent.
+//
+// Requires a plan with agent versioning; the API answers 403 without one.
+func (c *Client) RemoveAgentVersionTag(ctx context.Context, agentID, tag string) (*AgentVersionTagResponse, error) {
+	if err := checkVersionTag(tag); err != nil {
+		return nil, err
+	}
+	var out AgentVersionTagResponse
+	if err := c.do(ctx, http.MethodDelete, fmt.Sprintf("/agents/%s/version-tags/%s", pathSegment(agentID), pathSegment(tag)), nil, nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListVersionTagNames lists the distinct version tag names used on the
+// account's agents, by name. "live" and "latest" are not listed.
+//
+// Requires a plan with agent versioning; the API answers 403 without one.
+func (c *Client) ListVersionTagNames(ctx context.Context, opts ListOptions) (*VersionTagNameListResponse, error) {
+	var out VersionTagNameListResponse
+	if err := c.do(ctx, http.MethodGet, "/agents/version-tags", listQuery(opts.Page, opts.Limit), nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // ── Agent Runs ──────────────────────────────────────────────────────────────
 
 // RunAgent runs an agent.
+//
+// It runs the live version unless body.VersionId names another: a version ID, a
+// version tag or "latest", which require a plan with agent versioning.
 func (c *Client) RunAgent(ctx context.Context, agentID string, body AgentRunRequest) (*AgentRunResponse, error) {
 	var out AgentRunResponse
 	if err := c.do(ctx, http.MethodPost, fmt.Sprintf("/agents/%s/runs", pathSegment(agentID)), nil, body, nil, &out); err != nil {
@@ -770,6 +916,9 @@ type ListAgentRunsOptions struct {
 	Limit int
 	// Status filters runs by status (e.g. "completed", "failed", "processing").
 	Status string
+	// VersionID keeps only runs that started on this agent version: a
+	// version ID, not a tag.
+	VersionID string
 }
 
 // ListAgentRuns lists runs for an agent.
@@ -777,6 +926,9 @@ func (c *Client) ListAgentRuns(ctx context.Context, agentID string, opts ListAge
 	q := listQuery(opts.Page, opts.Limit)
 	if opts.Status != "" {
 		q["status"] = opts.Status
+	}
+	if opts.VersionID != "" {
+		q["version_id"] = opts.VersionID
 	}
 	var out AgentRunListResponse
 	if err := c.do(ctx, http.MethodGet, fmt.Sprintf("/agents/%s/runs", pathSegment(agentID)), q, nil, nil, &out); err != nil {
@@ -837,6 +989,9 @@ func (c *Client) DeleteAgentRun(ctx context.Context, runID string) error {
 // Cancellation is DELETE on the run resource — the API exposes no
 // POST .../cancel route, and no operation that deletes a run.
 // Rejected when the run has already ended (completed, failed or cancelled).
+//
+// A key bound to an organization member who is not an owner or administrator
+// cancels only runs that user started; any other is refused with a 403.
 func (c *Client) CancelAgentRun(ctx context.Context, runID string) (*AgentRunResponse, error) {
 	var out AgentRunResponse
 	if err := c.do(ctx, http.MethodDelete, fmt.Sprintf("/agents/runs/%s", pathSegment(runID)), nil, nil, nil, &out); err != nil {
@@ -901,6 +1056,10 @@ func (c *Client) GetAgentAttachmentReferences(ctx context.Context, agentID strin
 // named "files"; only dynamic_input and email_received triggers take files.
 // The API answers 400 when the agent references an attachment the new
 // declaration leaves out.
+//
+// The change is saved as a new version. AutoPromote pointing to false saves it
+// without making it live, and requires ExpectedChangeId, the agent's latest
+// version, and a plan with agent versioning.
 func (c *Client) SetAcceptedAttachments(ctx context.Context, agentID, triggerID string, body SetAcceptedAttachmentsRequest) (*AcceptedAttachmentsResponse, error) {
 	var out AcceptedAttachmentsResponse
 	if err := c.do(ctx, http.MethodPut, fmt.Sprintf("/agents/%s/triggers/%s/accepted-attachments", pathSegment(agentID), pathSegment(triggerID)), nil, body, nil, &out); err != nil {
@@ -932,6 +1091,10 @@ func (c *Client) GetMetadataKeys(ctx context.Context, agentID, triggerID string)
 // The API answers 400 when the agent references a key no trigger of its
 // branch declares. Warnings on the response lists agents whose call_agent
 // mapping no longer fits the new declaration.
+//
+// The change is saved as a new version. AutoPromote pointing to false saves it
+// without making it live, and requires ExpectedChangeId, the agent's latest
+// version, and a plan with agent versioning.
 func (c *Client) SetMetadataKeys(ctx context.Context, agentID, triggerID string, body SetMetadataKeysRequest) (*MetadataKeysResponse, error) {
 	if body.MetadataKeys == nil {
 		return nil, &ConfigurationError{Message: "SetMetadataKeys: MetadataKeys must not be nil; pass an empty slice to clear"}
@@ -1328,10 +1491,13 @@ type ListEvaluationResultsOptions struct {
 	TimeFrom string
 	// TimeTo keeps results up to this time (ISO 8601).
 	TimeTo string
+	// VersionID keeps only results of runs that started on this agent version: a
+	// version ID, not a tag.
+	VersionID string
 }
 
 // ListEvaluationResultsWithOptions lists evaluation results for criteria,
-// filtered by status, flag and time range.
+// filtered by status, flag, time range and agent version.
 func (c *Client) ListEvaluationResultsWithOptions(ctx context.Context, criteriaID string, opts ListEvaluationResultsOptions) (*EvaluationResultListResponse, error) {
 	q := listQuery(opts.Page, opts.Limit)
 	setQueryValues(q, map[string]string{
@@ -1339,6 +1505,7 @@ func (c *Client) ListEvaluationResultsWithOptions(ctx context.Context, criteriaI
 		"flagged_only": queryBool(opts.FlaggedOnly),
 		"time_from":    opts.TimeFrom,
 		"time_to":      opts.TimeTo,
+		"version_id":   opts.VersionID,
 	})
 	var out EvaluationResultListResponse
 	if err := c.doList(ctx, http.MethodGet, fmt.Sprintf("/agents/evaluation-criteria/%s/results", pathSegment(criteriaID)), q, nil, "data", &out); err != nil {
@@ -1415,10 +1582,13 @@ type ListAgentEvaluationResultsOptions struct {
 	TimeFrom string
 	// TimeTo keeps results up to this time (ISO 8601).
 	TimeTo string
+	// VersionID keeps only results of runs that started on this agent version: a
+	// version ID, not a tag.
+	VersionID string
 }
 
 // ListAgentEvaluationResultsWithOptions lists an agent's evaluation results,
-// filtered by status, step, flag and time range.
+// filtered by status, step, flag, time range and agent version.
 func (c *Client) ListAgentEvaluationResultsWithOptions(ctx context.Context, agentID string, opts ListAgentEvaluationResultsOptions) (*EvaluationResultWithCriteriaListResponse, error) {
 	q := listQuery(opts.Page, opts.Limit)
 	setQueryValues(q, map[string]string{
@@ -1427,6 +1597,7 @@ func (c *Client) ListAgentEvaluationResultsWithOptions(ctx context.Context, agen
 		"flagged_only": queryBool(opts.FlaggedOnly),
 		"time_from":    opts.TimeFrom,
 		"time_to":      opts.TimeTo,
+		"version_id":   opts.VersionID,
 	})
 	var out EvaluationResultWithCriteriaListResponse
 	if err := c.doList(ctx, http.MethodGet, fmt.Sprintf("/agents/%s/evaluation-results", pathSegment(agentID)), q, nil, "data", &out); err != nil {
@@ -1467,17 +1638,21 @@ type ListEvaluationRunsOptions struct {
 	TimeFrom string
 	// TimeTo keeps runs up to this time (ISO 8601).
 	TimeTo string
+	// VersionID keeps only runs that started on this agent version: a
+	// version ID, not a tag.
+	VersionID string
 }
 
 // ListEvaluationRunsWithOptions lists an agent's evaluation run summaries,
-// filtered by status, step and time range.
+// filtered by status, step, time range and agent version.
 func (c *Client) ListEvaluationRunsWithOptions(ctx context.Context, agentID string, opts ListEvaluationRunsOptions) (*EvaluationRunSummaryListResponse, error) {
 	q := listQuery(opts.Page, opts.Limit)
 	setQueryValues(q, map[string]string{
-		"status":    opts.Status,
-		"step":      opts.Step,
-		"time_from": opts.TimeFrom,
-		"time_to":   opts.TimeTo,
+		"status":     opts.Status,
+		"step":       opts.Step,
+		"time_from":  opts.TimeFrom,
+		"time_to":    opts.TimeTo,
+		"version_id": opts.VersionID,
 	})
 	var out EvaluationRunSummaryListResponse
 	if err := c.doList(ctx, http.MethodGet, fmt.Sprintf("/agents/%s/evaluation-runs", pathSegment(agentID)), q, nil, "data", &out); err != nil {
@@ -1499,7 +1674,9 @@ func (c *Client) GetNonManualEvaluationSummary(ctx context.Context, agentID stri
 //
 // The period is StartDate through EndDate, or StartDate through today when
 // EndDate is empty; Days applies only when StartDate is empty. An EndDate
-// without a StartDate is ignored.
+// without a StartDate is ignored. From API version 2026-12-04, a StartDate after
+// EndDate, or after today (UTC) when EndDate is empty, is refused with a 400;
+// earlier versions return an all-zero summary.
 type NonManualEvaluationSummaryOptions struct {
 	// AgentID scopes the summary to one agent. Empty is account-wide.
 	AgentID string
@@ -2321,6 +2498,12 @@ func (c *Client) SetEmailTriggerConfig(ctx context.Context, agentID string, trig
 // pointer to an empty slice; the API treats an empty list and null the same.
 // A nil MaxTurns cannot be sent, so remove the turn limit with
 // ClearSlackTriggerMaxTurns.
+//
+// A change to Form, Visibility, IncludeInvokerEmail or NotifyFailureAfterAnswer
+// saves a new version. For those, AutoPromote pointing to false saves it without
+// making it live, and requires ExpectedChangeId, the agent's latest version, and
+// a plan with agent versioning. The other settings are not versioned: they take
+// effect at once whatever AutoPromote is.
 func (c *Client) SetSlackTriggerConfig(ctx context.Context, agentID string, triggerID string, body SetSlackTriggerConfigRequest) (*SlackTriggerConfigResponse, error) {
 	var out SlackTriggerConfigResponse
 	if err := c.do(ctx, http.MethodPut, fmt.Sprintf("/agents/%s/triggers/%s/slack-config", pathSegment(agentID), pathSegment(triggerID)), nil, body, nil, &out); err != nil {
@@ -3449,6 +3632,11 @@ type ListAlertsOptions struct {
 	TimeFrom string
 	// TimeTo keeps alerts up to this time (ISO 8601 date-time).
 	TimeTo string
+	// VersionID keeps only alerts about one run that started on this agent
+	// version, and consecutive-failure, error-rate and run-burst alerts that
+	// count only its runs. Some of the latter were not emailed and are left out
+	// of the unfiltered list. It is a version ID, not a tag.
+	VersionID string
 }
 
 // ListAlerts lists alerts.
@@ -3471,6 +3659,9 @@ func (c *Client) ListAlerts(ctx context.Context, opts ListAlertsOptions) (json.R
 	}
 	if opts.TimeTo != "" {
 		q["time_to"] = opts.TimeTo
+	}
+	if opts.VersionID != "" {
+		q["version_id"] = opts.VersionID
 	}
 	var out json.RawMessage
 	if err := c.do(ctx, http.MethodGet, "/alerts", q, nil, nil, &out); err != nil {
@@ -3908,6 +4099,10 @@ func (c *Client) experimentsBody(ctx context.Context, opts ListExperimentsOption
 }
 
 // CreateExperiment creates a model playground experiment.
+//
+// The API answers 429 with error code experiment_limit_reached while 10
+// experiments (3 on a trial) are pending or running across the account and the
+// organizations it pays for.
 func (c *Client) CreateExperiment(ctx context.Context, body PlaygroundCreateRequest) (json.RawMessage, error) {
 	var out json.RawMessage
 	if err := c.do(ctx, http.MethodPost, "/models/playground/experiments", nil, body, nil, &out); err != nil {

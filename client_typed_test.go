@@ -2926,6 +2926,7 @@ func TestAPIVersionConstants_TrackTheSpec(t *testing.T) {
 		APIVersion20261013, APIVersion20261016, APIVersion20261018, APIVersion20261019,
 		APIVersion20261021, APIVersion20261028, APIVersion20261102, APIVersion20261104,
 		APIVersion20261108, APIVersion20261109, APIVersion20261114, APIVersion20261119,
+		APIVersion20261204, APIVersion20261205,
 	}
 	if strings.Join(KnownAPIVersions, ",") != strings.Join(known, ",") {
 		t.Fatalf("KnownAPIVersions %v does not list every constant %v", KnownAPIVersions, known)
