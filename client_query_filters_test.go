@@ -21,6 +21,69 @@ func ptr[T any](v T) *T { return &v }
 
 var queryFilterCases = []queryFilterCase{
 	{
+		name: "GetAgentDefinitionWithOptions", method: "GET", path: "/agents/a_1/definition", specPath: "/agents/{agent_id}/definition",
+		response: `{}`,
+		call: func(ctx context.Context, c *Client) error {
+			_, err := c.GetAgentDefinitionWithOptions(ctx, "a_1", GetAgentDefinitionOptions{VersionID: "prod"})
+			return err
+		},
+		want: url.Values{"version_id": {"prod"}},
+	},
+	{
+		name: "ListAgentRunsVersion", method: "GET", path: "/agents/a_1/runs", specPath: "/agents/{agent_id}/runs",
+		response: `{}`,
+		call: func(ctx context.Context, c *Client) error {
+			_, err := c.ListAgentRuns(ctx, "a_1", ListAgentRunsOptions{Page: 2, Limit: 5, Status: "failed", VersionID: "4f8a1c52-0b7e-4d39-9a61-2e5c7d8f9012"})
+			return err
+		},
+		want: url.Values{"page": {"2"}, "limit": {"5"}, "status": {"failed"}, "version_id": {"4f8a1c52-0b7e-4d39-9a61-2e5c7d8f9012"}},
+	},
+	{
+		name: "ListEvaluationResultsVersion", method: "GET", path: "/agents/evaluation-criteria/c_1/results", specPath: "/agents/evaluation-criteria/{criteria_id}/results",
+		response: `{"data":[]}`,
+		call: func(ctx context.Context, c *Client) error {
+			_, err := c.ListEvaluationResultsWithOptions(ctx, "c_1", ListEvaluationResultsOptions{VersionID: "4f8a1c52-0b7e-4d39-9a61-2e5c7d8f9012"})
+			return err
+		},
+		want: url.Values{"version_id": {"4f8a1c52-0b7e-4d39-9a61-2e5c7d8f9012"}},
+	},
+	{
+		name: "ListAgentEvaluationResultsVersion", method: "GET", path: "/agents/a_1/evaluation-results", specPath: "/agents/{agent_id}/evaluation-results",
+		response: `{"data":[]}`,
+		call: func(ctx context.Context, c *Client) error {
+			_, err := c.ListAgentEvaluationResultsWithOptions(ctx, "a_1", ListAgentEvaluationResultsOptions{VersionID: "4f8a1c52-0b7e-4d39-9a61-2e5c7d8f9012"})
+			return err
+		},
+		want: url.Values{"version_id": {"4f8a1c52-0b7e-4d39-9a61-2e5c7d8f9012"}},
+	},
+	{
+		name: "ListEvaluationRunsVersion", method: "GET", path: "/agents/a_1/evaluation-runs", specPath: "/agents/{agent_id}/evaluation-runs",
+		response: `{"data":[]}`,
+		call: func(ctx context.Context, c *Client) error {
+			_, err := c.ListEvaluationRunsWithOptions(ctx, "a_1", ListEvaluationRunsOptions{VersionID: "4f8a1c52-0b7e-4d39-9a61-2e5c7d8f9012"})
+			return err
+		},
+		want: url.Values{"version_id": {"4f8a1c52-0b7e-4d39-9a61-2e5c7d8f9012"}},
+	},
+	{
+		name: "ListAlertsVersion", method: "GET", path: "/alerts", specPath: "/alerts",
+		response: `{}`,
+		call: func(ctx context.Context, c *Client) error {
+			_, err := c.ListAlerts(ctx, ListAlertsOptions{VersionID: "4f8a1c52-0b7e-4d39-9a61-2e5c7d8f9012"})
+			return err
+		},
+		want: url.Values{"version_id": {"4f8a1c52-0b7e-4d39-9a61-2e5c7d8f9012"}},
+	},
+	{
+		name: "TypedListAlertsVersion", method: "GET", path: "/alerts", specPath: "/alerts",
+		response: `{}`,
+		call: func(ctx context.Context, c *Client) error {
+			_, err := c.Typed().ListAlerts(ctx, ListAlertsOptions{VersionID: "4f8a1c52-0b7e-4d39-9a61-2e5c7d8f9012"})
+			return err
+		},
+		want: url.Values{"version_id": {"4f8a1c52-0b7e-4d39-9a61-2e5c7d8f9012"}},
+	},
+	{
 		name: "ListAgentExamples", method: "GET", path: "/agents/examples", specPath: "/agents/examples",
 		response: `{"data":[{"key":"triage"}],"pagination":{"page":2,"limit":5,"total":6,"pages":2,"has_next":false,"has_prev":true}}`,
 		call: func(ctx context.Context, c *Client) error {
@@ -211,6 +274,18 @@ func TestQueryFilters_OriginalSignaturesAreUnchanged(t *testing.T) {
 		call           func(c *Client) error
 		want           url.Values
 	}{
+		{"GetAgentDefinition", `{}`, func(c *Client) error {
+			_, err := c.GetAgentDefinition(ctx, "a_1")
+			return err
+		}, url.Values{}},
+		{"ListAgentRuns", `{}`, func(c *Client) error {
+			_, err := c.ListAgentRuns(ctx, "a_1", ListAgentRunsOptions{})
+			return err
+		}, url.Values{}},
+		{"ListAlerts", `{}`, func(c *Client) error {
+			_, err := c.ListAlerts(ctx, ListAlertsOptions{})
+			return err
+		}, url.Values{}},
 		{"ListEvaluationResults", `{"data":[]}`, func(c *Client) error {
 			_, err := c.ListEvaluationResults(ctx, "c_1", ListOptions{Page: 2, Limit: 5})
 			return err

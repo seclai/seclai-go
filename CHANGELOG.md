@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.13.0] - 2026-12-22
+
+### Changed
+
+- Move `APIVersionLatest` to `2026-12-05`, which opts a client on it into two versions. `GetNonManualEvaluationSummaryWithOptions` is refused with a 400 when `StartDate` is after `EndDate`, or after today (UTC) when `EndDate` is empty, where older versions return an all-zero summary (`2026-12-04`). A definition write, other than an import of `ExportAgent` output, that newly enables provider tools, media generation or a cloud drive on a `prompt_call` whose model has no tool use is refused, where older versions save it, and `ListModels` and `GetModel` return no `ToolsEnabled` for such a model (`2026-12-05`)
+- Note API behavior that changed on every API version. A key bound to an organization member (formerly viewer) who is not an owner or administrator is refused with 403 `permission_denied` by `RemoveAgentEmailOptOut`, `AcceptGovernanceAiPlan`, `DeclineGovernanceAiPlan`, `MarkModelAlertRead`, `MarkAllModelAlertsRead`, `CreateExperiment`, `CancelExperiment` and `DeleteExperiment`. `CancelAgentRun` now lets such a key cancel the runs its user started, where it could cancel none; any other run is still refused with 403. `CreateExperiment` answers 429 `experiment_limit_reached` past 10 experiments pending or running at once (3 on a trial). A definition write is refused when it newly enables built-in tools on a `prompt_call` whose model has no tool use, or, on a model with tool use, a provider tool that the model cannot use, alone or together with the step's other tools. `UpdateAgentDefinition` answers 409 also when the newer version changed only a trigger's settings
+- Document `LatestChangeId`, rather than `ChangeId`, as the `ExpectedChangeId` of `UpdateAgentDefinition`. The two are equal unless you read another version with `GetAgentDefinitionWithOptions`
+- Sync the bundled OpenAPI spec, adding 5 paths and 11 schemas, and regenerate the `generated` package from it
+
+### Added
+
+- Add `ListAgentVersions`, `ListAgentVersionHistory`, `PromoteAgentVersion`, `SetAgentVersionTag`, `RemoveAgentVersionTag` and `ListVersionTagNames` to list an agent's versions, choose the live one and name versions with tags. They require a plan with agent versioning
+- Add `VersionId` to `AgentRunRequest` and `AgentRunStreamRequest`, to run a version other than the live one by its ID, a tag or `latest`, on a plan with agent versioning, with every run, poll and streaming method; and `VersionId`, `VersionNamed`, `VersionTag` and `VersionWasLive` to `AgentRunResponse`, the version a run used
+- Add `GetAgentDefinitionWithOptions` and `GetAgentDefinitionOptions` to read the definition of one version, and `LatestChangeId`, `LiveChangeId` and `RunSettings` to `AgentDefinitionResponse`
+- Add `AutoPromote` to `UpdateAgentDefinitionRequest`, and `AutoPromote` and `ExpectedChangeId` to `UpdateAgentRequest`, `SetSlackTriggerConfigRequest`, `SetAcceptedAttachmentsRequest` and `SetMetadataKeysRequest`, to save a change to the workflow, the trigger settings a run reads or the model upgrade and rollback settings as a version that is not live. Settings that are not versioned, such as an agent's name and run limits or a Slack trigger's alias and channels, still take effect at once. When unset the fields are not sent, and the saved version becomes live. An `AutoPromote` of false requires a plan with agent versioning. `AgentSummaryResponse`, `SlackTriggerConfigResponse`, `AcceptedAttachmentsResponse` and `MetadataKeysResponse` gain `ChangeId`, `LiveChangeId` and `VersionWarnings`
+- Add `VersionID` to `ListAgentRunsOptions`, `ListEvaluationResultsOptions`, `ListAgentEvaluationResultsOptions`, `ListEvaluationRunsOptions` and `ListAlertsOptions`, and `VersionId` to `AgentTraceSearchRequest`, to keep what belongs to one version. They take a version ID, not a tag
+- Add the type aliases `AgentVersionListResponse`, `AgentVersionResponse`, `AgentVersionPromotionResponse`, `AgentVersionPromoteResponse`, `AgentVersionLedgerResponse`, `AgentVersionLedgerEntryResponse`, `AgentVersionTagResponse`, `VersionTagNameListResponse`, `VersionTagNameResponse` and `RunSettingsResponse`
+- Add the `APIVersion20261204` and `APIVersion20261205` constants
+
 ## [1.12.0] - 2026-11-27
 
 ### Changed
@@ -315,6 +334,7 @@ _Stable release. No functional changes since 0.0.2._
 
 _Initial release._
 
+[1.13.0]: https://github.com/seclai/seclai-go/releases/tag/v1.13.0
 [1.12.0]: https://github.com/seclai/seclai-go/releases/tag/v1.12.0
 [1.11.0]: https://github.com/seclai/seclai-go/releases/tag/v1.11.0
 [1.10.0]: https://github.com/seclai/seclai-go/releases/tag/v1.10.0

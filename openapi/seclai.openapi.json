@@ -102,10 +102,44 @@
             "title": "Agent Id",
             "type": "string"
           },
+          "change_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The version this request saved; null when it saved none.",
+            "title": "Change Id"
+          },
+          "live_change_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The live version after this request.",
+            "title": "Live Change Id"
+          },
           "trigger_id": {
             "format": "uuid",
             "title": "Trigger Id",
             "type": "string"
+          },
+          "version_warnings": {
+            "description": "Set when the save turned the latest version into an older one.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Version Warnings",
+            "type": "array"
           }
         },
         "required": [
@@ -271,7 +305,7 @@
       "AgentDefinitionResponse": {
         "properties": {
           "change_id": {
-            "description": "Current change ID (use as expected_change_id when updating).",
+            "description": "The version returned. Pass latest_change_id as expected_change_id when updating; without version_id the two are the same.",
             "title": "Change Id",
             "type": "string"
           },
@@ -280,6 +314,41 @@
             "description": "The agent definition containing name, description, tags, and step workflow tree. Step types include prompt_call, retrieval, regex_replace, evaluate_step, extract_data, extract_content, add_chat_turn, load_chat_history, add_memory, search_memory, load_memory, send_email, webhook_call, call_agent, write_metadata, write_content_attachment, load_content_attachment, load_content, text, for_each, if_else, switch, parallel, and others.",
             "title": "Definition",
             "type": "object"
+          },
+          "latest_change_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest version: the one an update is based on.",
+            "title": "Latest Change Id"
+          },
+          "live_change_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The version that runs when a caller names none.",
+            "title": "Live Change Id"
+          },
+          "run_settings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunSettingsResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The settings this version runs with: its trigger input, metadata, declared keys and attachments, Slack form and reply settings, and model upgrade settings."
           },
           "schema_version": {
             "description": "Agent schema version.",
@@ -741,6 +810,18 @@
             ],
             "description": "Re-run this agent reusing a prior run's uploaded input files. The files are re-resolved server-side from the source run (which must belong to this account and agent) \u2014 you do not re-upload them. Combine with ``input`` to change the text while keeping the files. A fresh upload batch (``input_upload_id(s)``) takes precedence and disables replay. Binaries swept by retention fall back to their extracted text. Files the trigger's ``accepted_attachments`` no longer accepts are left out.",
             "title": "Replay Of Run Id"
+          },
+          "version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A version of this agent to run instead of the live one: a version ID, a version tag (runs the version the tag is on when the run starts), `latest`, or `live` (the same as omitting it). Anything but `live` requires a plan with agent versioning.",
+            "title": "Version Id"
           }
         },
         "title": "AgentRunRequest",
@@ -781,7 +862,7 @@
                 "type": "null"
               }
             ],
-            "description": "Credits consumed by the agent run, if applicable. Can still rise briefly after the run ends, while governance screening finishes.",
+            "description": "Credits charged for the agent run, if applicable, less what was returned for an attempt the platform's fault ended. Can still change briefly after the run ends, while governance screening finishes and platform-ended attempts are returned.",
             "title": "Credits"
           },
           "error_count": {
@@ -948,6 +1029,48 @@
             "description": "When this run's trace content was deleted under the account's agent-trace retention window.  Non-null means `input`, `output` and every step's and tool call's I/O are null **by design** and will never be available again \u2014 the run aged out, it did not fail.  A tool call's `error` may be null as well, so a failed tool call can report its status without a message.  Branch on this rather than on a null `output`: a run that genuinely produced nothing looks identical.  Status, timing and credits remain accurate.",
             "title": "Trace Purged At"
           },
+          "version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The agent version this run used.",
+            "title": "Version Id"
+          },
+          "version_named": {
+            "default": false,
+            "description": "Whether the caller named the version (`version_id` on the run, other than `live`).",
+            "title": "Version Named",
+            "type": "boolean"
+          },
+          "version_tag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The version tag, or `latest`, the run was started by; null when it named a version ID, `live` or nothing.",
+            "title": "Version Tag"
+          },
+          "version_was_live": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether the version was live when the run started.",
+            "title": "Version Was Live"
+          },
           "wait_ms": {
             "anyOf": [
               {
@@ -990,7 +1113,7 @@
             "type": "array"
           },
           "credits_used": {
-            "description": "Credits consumed by this step across every attempt it made. Some charges made outside any step, such as governance screening of the run's input, count toward the run's total but no step's. The timestamps above and the tool calls below describe the latest attempt only.",
+            "description": "Credits charged for this step across every attempt it made, less what was returned for an attempt the platform's fault ended. Some charges made outside any step, such as governance screening of the run's input, count toward the run's total but no step's. The timestamps above and the tool calls below describe the latest attempt only.",
             "title": "Credits Used",
             "type": "number"
           },
@@ -1209,6 +1332,18 @@
             ],
             "description": "Re-run reusing a prior run's uploaded input files (re-resolved server-side from the source run, which must belong to this account and agent). A fresh upload batch takes precedence. Files the trigger's ``accepted_attachments`` no longer accepts are left out.",
             "title": "Replay Of Run Id"
+          },
+          "version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A version of this agent to run instead of the live one: a version ID, a version tag (runs the version the tag is on when the run starts), `latest`, or `live` (the same as omitting it). Anything but `live` requires a plan with agent versioning.",
+            "title": "Version Id"
           }
         },
         "title": "AgentRunStreamRequest",
@@ -1219,7 +1354,7 @@
         "properties": {
           "credits_used": {
             "default": 0.0,
-            "description": "Credits consumed by this tool call (0 for tools that don't bill).",
+            "description": "Credits charged for this tool call (0 for tools that don't bill), less what was returned because the platform's fault ended its attempt.",
             "title": "Credits Used",
             "type": "number"
           },
@@ -1333,6 +1468,19 @@
       },
       "AgentSummaryResponse": {
         "properties": {
+          "change_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "On an update: the version it saved, if any.",
+            "title": "Change Id"
+          },
           "created_at": {
             "description": "ISO 8601 creation timestamp.",
             "title": "Created At",
@@ -1432,6 +1580,19 @@
             ],
             "description": "One entry per item dropped or substituted during import. Present only on endpoints that accept agent_definition; null on non-import calls; [] when the import had no skips.",
             "title": "Import Warnings"
+          },
+          "live_change_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "On an update: the live version after it.",
+            "title": "Live Change Id"
           },
           "max_credits_per_period": {
             "anyOf": [
@@ -1590,6 +1751,21 @@
             "description": "ISO 8601 last-updated timestamp.",
             "title": "Updated At",
             "type": "string"
+          },
+          "version_warnings": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "On an update: set when the save turned the latest version into an older one.",
+            "title": "Version Warnings"
           }
         },
         "required": [
@@ -1775,6 +1951,446 @@
           "trigger_types"
         ],
         "title": "AgentUsingCloudDriveResponseModel",
+        "type": "object"
+      },
+      "AgentVersionLedgerEntryResponse": {
+        "properties": {
+          "api_key_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The API key that moved it, if any.",
+            "title": "Api Key Id"
+          },
+          "from_version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The version it moved from; null when a tag was put on.",
+            "title": "From Version Id"
+          },
+          "id": {
+            "description": "Record ID.",
+            "title": "Id",
+            "type": "string"
+          },
+          "moved_at": {
+            "description": "When it moved.",
+            "format": "date-time",
+            "title": "Moved At",
+            "type": "string"
+          },
+          "source": {
+            "description": "What moved it: `user` (a person or API key), or for live also `auto_promote`, `auto_rollback` or `entitlement_loss`.",
+            "title": "Source",
+            "type": "string"
+          },
+          "tag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The tag that moved; null when live moved (a promotion).",
+            "title": "Tag"
+          },
+          "to_version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The version it moved to; null when a tag was removed.",
+            "title": "To Version Id"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The person who moved it, if any.",
+            "title": "User Id"
+          },
+          "user_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "That person's name, or their email when they have no name; null when no person moved it or they are no longer in the agent's account.",
+            "title": "User Name"
+          },
+          "warnings": {
+            "description": "What the move left uncovered or broken, as shown when it was made.",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "tag",
+          "from_version_id",
+          "to_version_id",
+          "source",
+          "user_id",
+          "user_name",
+          "api_key_id",
+          "moved_at",
+          "warnings"
+        ],
+        "title": "AgentVersionLedgerEntryResponse",
+        "type": "object"
+      },
+      "AgentVersionLedgerResponse": {
+        "properties": {
+          "data": {
+            "description": "Moves of live and of version tags, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/AgentVersionLedgerEntryResponse"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/PaginationResponse"
+          }
+        },
+        "required": [
+          "data",
+          "pagination"
+        ],
+        "title": "AgentVersionLedgerResponse",
+        "type": "object"
+      },
+      "AgentVersionListResponse": {
+        "properties": {
+          "data": {
+            "description": "Versions, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/AgentVersionResponse"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "live_promotion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentVersionPromotionResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the live version went live."
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/PaginationResponse"
+          }
+        },
+        "required": [
+          "data",
+          "pagination"
+        ],
+        "title": "AgentVersionListResponse",
+        "type": "object"
+      },
+      "AgentVersionPromoteResponse": {
+        "properties": {
+          "latest_version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest version.",
+            "title": "Latest Version Id"
+          },
+          "live_version_id": {
+            "description": "The version now live.",
+            "title": "Live Version Id",
+            "type": "string"
+          },
+          "warnings": {
+            "description": "What the promoted version leaves uncovered or broken, for example step-scoped governance or evaluation criteria with no matching step, resources it references that have been deleted, or an agent calling it whose mapping no longer fits. The promote is never refused for these.",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "live_version_id",
+          "latest_version_id",
+          "warnings"
+        ],
+        "title": "AgentVersionPromoteResponse",
+        "type": "object"
+      },
+      "AgentVersionPromotionResponse": {
+        "properties": {
+          "api_key_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The API key that made it live, if any.",
+            "title": "Api Key Id"
+          },
+          "from_version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The version live before.",
+            "title": "From Version Id"
+          },
+          "promoted_at": {
+            "description": "When it went live.",
+            "format": "date-time",
+            "title": "Promoted At",
+            "type": "string"
+          },
+          "source": {
+            "description": "What made it live: `user`, `auto_promote` (a save), `auto_rollback`, or `entitlement_loss`.",
+            "title": "Source",
+            "type": "string"
+          },
+          "to_version_id": {
+            "description": "The version made live.",
+            "title": "To Version Id",
+            "type": "string"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The person who made it live, if any.",
+            "title": "User Id"
+          },
+          "warnings": {
+            "description": "What this version left uncovered or broken when a person, a rollback or a loss of the versioning plan made it live; empty for a save.",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "from_version_id",
+          "to_version_id",
+          "source",
+          "user_id",
+          "api_key_id",
+          "promoted_at",
+          "warnings"
+        ],
+        "title": "AgentVersionPromotionResponse",
+        "type": "object"
+      },
+      "AgentVersionResponse": {
+        "properties": {
+          "id": {
+            "description": "Version ID. Pass it as `version_id` to run or view it.",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_latest": {
+            "description": "Whether this is the newest version.",
+            "title": "Is Latest",
+            "type": "boolean"
+          },
+          "is_live": {
+            "description": "Whether this version runs when none is named.",
+            "title": "Is Live",
+            "type": "boolean"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The version this one was saved from.",
+            "title": "Parent Id"
+          },
+          "saved_at": {
+            "description": "When this version was saved.",
+            "format": "date-time",
+            "title": "Saved At",
+            "type": "string"
+          },
+          "saved_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "That person's name, or their email when they have no name; null when they are no longer in the agent's account.",
+            "title": "Saved By Name"
+          },
+          "saved_by_system": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The system writer that saved it instead of a person: `auto_rollback`.",
+            "title": "Saved By System"
+          },
+          "saved_by_user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The person who saved this version, if a person did.",
+            "title": "Saved By User Id"
+          },
+          "tags": {
+            "description": "The version tags on this version, by name. Pass one as `version_id` to run or view the version it is on.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "parent_id",
+          "saved_at",
+          "saved_by_user_id",
+          "saved_by_name",
+          "saved_by_system",
+          "is_live",
+          "is_latest",
+          "tags"
+        ],
+        "title": "AgentVersionResponse",
+        "type": "object"
+      },
+      "AgentVersionTagRequest": {
+        "properties": {
+          "version_id": {
+            "description": "The version to put the tag on.",
+            "format": "uuid",
+            "title": "Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version_id"
+        ],
+        "title": "AgentVersionTagRequest",
+        "type": "object"
+      },
+      "AgentVersionTagResponse": {
+        "properties": {
+          "previous_version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The version the tag was on before; null when it was just added. Equal to `version_id` when the tag was already there, which changes nothing.",
+            "title": "Previous Version Id"
+          },
+          "tag": {
+            "description": "The tag, lowercased.",
+            "title": "Tag",
+            "type": "string"
+          },
+          "version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The version the tag is on now; null after a removal.",
+            "title": "Version Id"
+          },
+          "warnings": {
+            "description": "What runs by the tag would find broken: step-scoped governance or evaluation criteria with no matching step, deleted resources the version references, and agents whose `call_agent` steps name the tag. Never refused for these.",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tag",
+          "version_id",
+          "previous_version_id",
+          "warnings"
+        ],
+        "title": "AgentVersionTagResponse",
         "type": "object"
       },
       "AiAssistantAcceptResponse": {
@@ -2967,12 +3583,12 @@
             "type": "string"
           },
           "score": {
-            "description": "Quality score from 1 to 5.",
+            "description": "Quality score from 1 to 5; 0 when not_evaluated.",
             "title": "Score",
             "type": "integer"
           },
           "verdict": {
-            "description": "'pass' or 'fail'.",
+            "description": "'pass', 'fail', or 'not_evaluated' when a call it needed was refused or the model provider's content filter blocked its reply.",
             "title": "Verdict",
             "type": "string"
           }
@@ -7479,6 +8095,19 @@
             "title": "Agent Id",
             "type": "string"
           },
+          "change_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The version this request saved; null when it saved none.",
+            "title": "Change Id"
+          },
           "declarable_keys": {
             "description": "The system and source keys this trigger's type can declare.",
             "items": {
@@ -7486,6 +8115,19 @@
             },
             "title": "Declarable Keys",
             "type": "array"
+          },
+          "live_change_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The live version after this request.",
+            "title": "Live Change Id"
           },
           "metadata_keys": {
             "description": "The keys the agent's steps may reference. Static trigger metadata and Slack form fields are declared custom keys too, and are not repeated here.",
@@ -7499,6 +8141,14 @@
             "format": "uuid",
             "title": "Trigger Id",
             "type": "string"
+          },
+          "version_warnings": {
+            "description": "Set when the save turned the latest version into an older one.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Version Warnings",
+            "type": "array"
           },
           "warnings": {
             "description": "Set by a PUT that changes the declaration: agents whose `call_agent` mapping no longer fits it. Always empty on GET.",
@@ -8164,6 +8814,141 @@
         "title": "ResumeInboundResponse",
         "type": "object"
       },
+      "RunSettingsResponse": {
+        "properties": {
+          "accepted_attachments": {
+            "description": "The input attachments the version accepts.",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Accepted Attachments",
+            "type": "array"
+          },
+          "allow_empty_input": {
+            "default": false,
+            "title": "Allow Empty Input",
+            "type": "boolean"
+          },
+          "default_input": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Input"
+          },
+          "email_skips_parser_named_files": {
+            "default": false,
+            "title": "Email Skips Parser Named Files",
+            "type": "boolean"
+          },
+          "input": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A template_input trigger's input template.",
+            "title": "Input"
+          },
+          "input_content_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Content Type"
+          },
+          "metadata": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Static metadata every run of the version carries.",
+            "title": "Metadata"
+          },
+          "metadata_keys": {
+            "description": "The run metadata keys the version declares.",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Metadata Keys",
+            "type": "array"
+          },
+          "prompt_model_auto_rollback_enabled": {
+            "default": false,
+            "title": "Prompt Model Auto Rollback Enabled",
+            "type": "boolean"
+          },
+          "prompt_model_auto_rollback_triggers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Model Auto Rollback Triggers"
+          },
+          "prompt_model_auto_upgrade_strategy": {
+            "default": "none",
+            "title": "Prompt Model Auto Upgrade Strategy",
+            "type": "string"
+          },
+          "slack_form": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slack Form"
+          },
+          "slack_include_invoker_email": {
+            "default": false,
+            "title": "Slack Include Invoker Email",
+            "type": "boolean"
+          },
+          "slack_notify_failure_after_answer": {
+            "default": false,
+            "title": "Slack Notify Failure After Answer",
+            "type": "boolean"
+          },
+          "slack_visibility": {
+            "default": "channel",
+            "title": "Slack Visibility",
+            "type": "string"
+          }
+        },
+        "title": "RunSettingsResponse",
+        "type": "object"
+      },
       "SendTestEmailResponse": {
         "properties": {
           "sent": {
@@ -8219,6 +9004,25 @@
             ],
             "description": "The input attachments the trigger accepts; ``null`` accepts any files (one attachment named ``files``). Only ``dynamic_input``, ``email_received`` and ``slack_command`` triggers take files.",
             "title": "Accepted Attachments"
+          },
+          "auto_promote": {
+            "default": true,
+            "description": "Whether the saved version becomes live at once. False saves it as the latest version without changing what runs; requires a plan with agent versioning and an `expected_change_id`.",
+            "title": "Auto Promote",
+            "type": "boolean"
+          },
+          "expected_change_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest version this change is based on, for optimistic locking. Omitted, the change is made to the live version and made live.",
+            "title": "Expected Change Id"
           }
         },
         "required": [
@@ -8243,6 +9047,25 @@
       },
       "SetMetadataKeysRequest": {
         "properties": {
+          "auto_promote": {
+            "default": true,
+            "description": "Whether the saved version becomes live at once. False saves it as the latest version without changing what runs; requires a plan with agent versioning and an `expected_change_id`.",
+            "title": "Auto Promote",
+            "type": "boolean"
+          },
+          "expected_change_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest version this change is based on, for optimistic locking. Omitted, the change is made to the live version and made live.",
+            "title": "Expected Change Id"
+          },
           "metadata_keys": {
             "description": "The whole declaration; replaces the trigger's current one.",
             "items": {
@@ -8296,6 +9119,12 @@
             "description": "Runnable in the app's own DMs.",
             "title": "Allow Dms"
           },
+          "auto_promote": {
+            "default": true,
+            "description": "Whether the saved version becomes live at once. False saves it as the latest version without changing what runs; requires a plan with agent versioning and an `expected_change_id`.",
+            "title": "Auto Promote",
+            "type": "boolean"
+          },
           "channel_ids": {
             "anyOf": [
               {
@@ -8309,6 +9138,19 @@
               }
             ],
             "title": "Channel Ids"
+          },
+          "expected_change_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest version this change is based on, for optimistic locking. Omitted, the change is made to the live version and made live.",
+            "title": "Expected Change Id"
           },
           "form": {
             "anyOf": [
@@ -8530,6 +9372,19 @@
             "title": "Allow Dms",
             "type": "boolean"
           },
+          "change_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The version this request saved; null when it saved none.",
+            "title": "Change Id"
+          },
           "channel_ids": {
             "items": {
               "type": "string"
@@ -8548,6 +9403,19 @@
           "include_invoker_email": {
             "title": "Include Invoker Email",
             "type": "boolean"
+          },
+          "live_change_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The live version after this request.",
+            "title": "Live Change Id"
           },
           "max_turns": {
             "anyOf": [
@@ -8615,6 +9483,14 @@
           "turns_enabled": {
             "title": "Turns Enabled",
             "type": "boolean"
+          },
+          "version_warnings": {
+            "description": "Set when the save turned the latest version into an older one.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Version Warnings",
+            "type": "array"
           },
           "visibility": {
             "title": "Visibility",
@@ -10007,8 +10883,14 @@
                 "type": "null"
               }
             ],
-            "description": "When given, declared on the main branch's file-taking triggers in the same save, so the steps may read its slots as `{{agent.attachments.<slot>}}`; omitted, the triggers keep theirs.",
+            "description": "When given, declared on the file-taking triggers in the version this save makes, so the steps may read its slots as `{{agent.attachments.<slot>}}`; omitted, that version keeps its base version's slots.",
             "title": "Accepted Attachments"
+          },
+          "auto_promote": {
+            "default": true,
+            "description": "Whether the saved version becomes live at once. False saves it as the latest version without changing what runs; requires a plan with agent versioning.",
+            "title": "Auto Promote",
+            "type": "boolean"
           },
           "definition": {
             "additionalProperties": true,
@@ -10017,7 +10899,7 @@
             "type": "object"
           },
           "expected_change_id": {
-            "description": "The change_id from the last GET, for optimistic locking.",
+            "description": "The latest_change_id from the last GET, for optimistic locking.",
             "title": "Expected Change Id",
             "type": "string"
           }
@@ -10902,6 +11784,41 @@
         "title": "VariantOptionResponse",
         "type": "object"
       },
+      "VersionTagNameListResponse": {
+        "properties": {
+          "data": {
+            "description": "Tag names, by name.",
+            "items": {
+              "$ref": "#/components/schemas/VersionTagNameResponse"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/PaginationResponse"
+          }
+        },
+        "required": [
+          "data",
+          "pagination"
+        ],
+        "title": "VersionTagNameListResponse",
+        "type": "object"
+      },
+      "VersionTagNameResponse": {
+        "properties": {
+          "name": {
+            "description": "A version tag name used on one of the account's agents.",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "VersionTagNameResponse",
+        "type": "object"
+      },
       "routers__api__agents__AgentImportPreviewRequest": {
         "description": "Dry-run import request \u2014 same payload shape as the export endpoint.",
         "properties": {
@@ -11114,6 +12031,19 @@
             "minimum": 1.0,
             "title": "Top N",
             "type": "integer"
+          },
+          "version_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only runs that started on this version (implies its agent).",
+            "title": "Version Id"
           }
         },
         "required": [
@@ -11368,6 +12298,12 @@
             "title": "Apply Import Run Limits",
             "type": "boolean"
           },
+          "auto_promote": {
+            "default": true,
+            "description": "Whether the saved version becomes live at once. False saves it as the latest version without changing what runs; requires a plan with agent versioning and an `expected_change_id`.",
+            "title": "Auto Promote",
+            "type": "boolean"
+          },
           "default_evaluation_tier": {
             "anyOf": [
               {
@@ -11418,6 +12354,19 @@
             ],
             "description": "Evaluation mode: 'output_expectation' or 'sample_and_flag'. From Seclai-Version 2026-11-04 'eval_and_retry' returns 400; earlier versions store it as 'sample_and_flag'.",
             "title": "Evaluation Mode"
+          },
+          "expected_change_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest version this change is based on, for optimistic locking. Omitted, the change is made to the live version and made live.",
+            "title": "Expected Change Id"
           },
           "max_credits_per_period": {
             "anyOf": [
@@ -11532,7 +12481,7 @@
                 "type": "null"
               }
             ],
-            "description": "Failure signals that trigger rollback: governance_flag, governance_block, agent_run_failed. agent_eval_fail is accepted and never fires; in the list, a run with a failed evaluation is never picked as the rollback target.",
+            "description": "Failure signals that trigger rollback: governance_flag, governance_block, agent_run_failed. agent_eval_fail is accepted and never fires.",
             "title": "Prompt Model Auto Rollback Triggers"
           },
           "prompt_model_auto_upgrade_strategy": {
@@ -14798,7 +15747,7 @@
     },
     "/agents/agent-email-optouts/{optout_id}": {
       "delete": {
-        "description": "Revoke an opt-out (opt the recipient back in to agent emails).\n\nAuth & scoping: requires `X-API-Key` header or OAuth Bearer token; the opt-out must belong to the key's account.",
+        "description": "Revoke an opt-out (opt the recipient back in to agent emails).\n\nAuth & scoping: requires `X-API-Key` header or OAuth Bearer token; the opt-out must belong to the key's account. A key bound to a user must belong to an owner or administrator of the account; a member's key is refused with 403 `permission_denied`.",
         "operationId": "remove_agent_email_optout_api_api_agents_agent_email_optouts__optout_id__delete",
         "parameters": [
           {
@@ -14820,6 +15769,9 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "The key's user is not an owner or administrator of the account (`error.code` is `permission_denied`)."
           },
           "422": {
             "content": {
@@ -15534,6 +16486,25 @@
             }
           },
           {
+            "description": "Only rows from runs that started on this version",
+            "in": "query",
+            "name": "version_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only rows from runs that started on this version",
+              "title": "Version Id"
+            }
+          },
+          {
             "$ref": "#/components/parameters/X-Account-Id"
           },
           {
@@ -15586,7 +16557,7 @@
         ]
       },
       "post": {
-        "description": "Record an evaluation result for a criteria.\n\nUse this endpoint to push results from external test harnesses, CI/CD\npipelines, or custom evaluation logic.  Each result is linked to an\nagent run and optionally a specific step run. From Seclai-Version 2026-11-04\n`retry_triggered: true` returns 400: evaluations never retry a step.",
+        "description": "Record an evaluation result for a criteria.\n\nUse this endpoint to push results from external test harnesses, CI/CD\npipelines, or custom evaluation logic.  Each result is linked to a\nrun of the criteria's agent and optionally a specific step run. From\nSeclai-Version 2026-11-04 `retry_triggered: true` returns 400: evaluations\nnever retry a step.",
         "operationId": "create_evaluation_result_api_agents_evaluation_criteria__criteria_id__results_post",
         "parameters": [
           {
@@ -15730,7 +16701,7 @@
     },
     "/agents/evaluation-results/non-manual-summary": {
       "get": {
-        "description": "Get an evaluation summary for API key clients.\n\nReturns aggregated pass/fail/flagged counts and pass rates for each automatic evaluation mode.\n\nWith ``2026-10-21`` or later, ``error`` results (the evaluator returned no\nverdict) are left out of ``failed``, and the rates are over passed and\nfailed results. Earlier versions count them in ``failed`` and rate over\nevery result. ``error`` is returned on every version.\n\nThe ``agent_id`` scoping parameter is part of the ``2026-07-27`` changeset\n(opt in via the ``Seclai-Version`` header). Clients on the legacy baseline\nalways receive the account-wide rollup; ``agent_id`` is ignored for them so\nthe endpoint's behavior is frozen. With ``2026-07-27`` or later, the summary\nis scoped to ``agent_id`` when supplied (and returns 404 if it doesn't exist).",
+        "description": "Get an evaluation summary for API key clients.\n\nReturns aggregated pass/fail/flagged counts and pass rates for each automatic evaluation mode.\n\nWith ``2026-10-21`` or later, ``error`` results (the evaluator returned no\nverdict) are left out of ``failed``, and the rates are over passed and\nfailed results. Earlier versions count them in ``failed`` and rate over\nevery result. ``error`` is returned on every version.\n\nThe ``agent_id`` scoping parameter is part of the ``2026-07-27`` changeset\n(opt in via the ``Seclai-Version`` header). Clients on the legacy baseline\nalways receive the account-wide rollup; ``agent_id`` is ignored for them so\nthe endpoint's behavior is frozen. With ``2026-07-27`` or later, the summary\nis scoped to ``agent_id`` when supplied (and returns 404 if it doesn't exist).\n\nWith ``2026-12-04`` or later, a ``start_date`` after ``end_date``, or after\ntoday (UTC) when ``end_date`` is omitted, returns 400. Earlier versions\nreturn an all-zero summary.",
         "operationId": "get_non_manual_evaluation_summary_api_agents_evaluation_results_non_manual_summary_get",
         "parameters": [
           {
@@ -16343,7 +17314,7 @@
     },
     "/agents/runs/{run_id}": {
       "delete": {
-        "description": "Cancel an agent run that has not ended: `queued`, `pending`, `processing`, `waiting_human` or `waiting_scheduled`.\n\nA `queued` run is an inbound-email run parked by the per-plan rate quota that has not yet been dispatched; it has consumed no quota. A waiting run's open approval request is cancelled with it, and its reviewers are told.\n\nIf the run was started by another agent's `call_agent` step that is still waiting for its result, the cancel ends the outermost such calling run, and every run below it that has not reported its result.\n\nThe run ends `cancelled`. With `Seclai-Version` before `2026-11-08` it shows `failed`.\n\nIf the run has already ended (`completed`, `failed` or `cancelled`), cancellation is rejected.\n\nAuth & scoping:\n- Requires `X-API-Key` header or OAuth Bearer token. You can only cancel runs belonging to your account.",
+        "description": "Cancel an agent run that has not ended: `queued`, `pending`, `processing`, `waiting_human` or `waiting_scheduled`.\n\nA `queued` run is an inbound-email run parked by the per-plan rate quota that has not yet been dispatched; it has consumed no quota. A waiting run's open approval request is cancelled with it, and its reviewers are told.\n\nIf the run was started by another agent's `call_agent` step that is still waiting for its result, the cancel ends the outermost such calling run, and every run below it that has not reported its result.\n\nThe run ends `cancelled`. With `Seclai-Version` before `2026-11-08` it shows `failed`.\n\nIf the run has already ended (`completed`, `failed` or `cancelled`), cancellation is rejected.\n\nAuth & scoping:\n- Requires `X-API-Key` header or OAuth Bearer token. You can only cancel runs belonging to your account.\n- A key bound to a user who is not an owner or administrator of the account cancels only runs that user started; any other is refused with 403 `permission_denied`.",
         "operationId": "delete_agent_run_api_agents_runs__run_id__delete",
         "parameters": [
           {
@@ -16485,6 +17456,91 @@
         ]
       }
     },
+    "/agents/version-tags": {
+      "get": {
+        "description": "Each distinct version tag name used on one of the account's agents, by name, to reuse the same names across agents. `live` and `latest` are not listed: every agent has them. Requires a plan with agent versioning.",
+        "operationId": "list_version_tag_names_api_agents_version_tags_get",
+        "parameters": [
+          {
+            "description": "Page number, starting at 1.",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "description": "Page number, starting at 1.",
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Names per page.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Names per page.",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/X-Account-Id"
+          },
+          {
+            "$ref": "#/components/parameters/Seclai-Version"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionTagNameListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableError"
+                }
+              }
+            },
+            "description": "A dependency is unavailable. `database_unavailable` is temporary (for example routine maintenance) and carries a `Retry-After` header, after which the request can be retried unchanged. `vector_store_unavailable` means the vector store backing an embeddings operation is not configured; it carries no `Retry-After` because it does not clear without an operator.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying. Sent only with `database_unavailable`.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List the account's version tag names",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
     "/agents/{agent_id}": {
       "delete": {
         "description": "Soft-delete an agent. The agent will no longer appear in listings or be accessible via the API.\n\nAuth & scoping:\n- Requires `X-API-Key` header or OAuth Bearer token. You can only delete agents belonging to your account.",
@@ -16610,7 +17666,7 @@
         ]
       },
       "put": {
-        "description": "Update an agent's name, description, evaluation settings, model lifecycle settings and run limits.\n\nEvaluation settings: `evaluation_mode` ('output_expectation', 'sample_and_flag'; see the field), `default_evaluation_tier` ('fast', 'balanced', 'thorough'), `sampling_config`. `max_retries` and `retry_on_failure` are accepted and have no effect.\n\nModel lifecycle settings: `prompt_model_auto_upgrade_strategy` ('none', 'early_adopter', 'middle_of_road', 'cautious_adopter'), `prompt_model_auto_rollback_enabled`, `prompt_model_auto_rollback_triggers` (list of 'governance_flag', 'governance_block', 'agent_run_failed'; 'agent_eval_fail' never fires, and in the list keeps a run with a failed evaluation from being a rollback target).\n\nRun limits (each must be greater than 0; pass the paired `set_<name>: true` with the value omitted to remove one): `max_credits_per_run`, `max_credits_per_period`, `max_runs_per_hour`, `max_runs_per_day`, `max_runs_total`. A runs-per-hour or per-day value above the plan's run quota is rejected with 400.\n\nReplacing the workflow from an export:\n- Pass `agent_definition` with the JSON shape produced by `GET /agents/{id}/export`. Update only touches the workflow + agent metadata \u2014 alert_configs, evaluation_criteria, governance_policies, schedules, and solution links from the imported file are NOT applied (use the dedicated endpoints for those, or `POST /agents` to import as a new agent).\n- `entity_remap: {source_uuid: target_uuid}` substitutes workflow entity refs before save (same shape as `POST /agents`).\n\nAt least one field must be provided.\n\nAuth & scoping:\n- Requires `X-API-Key` header or OAuth Bearer token. You can only update agents belonging to your account.",
+        "description": "Update an agent's name, description, evaluation settings, model lifecycle settings and run limits.\n\nEvaluation settings: `evaluation_mode` ('output_expectation', 'sample_and_flag'; see the field), `default_evaluation_tier` ('fast', 'balanced', 'thorough'), `sampling_config`. `max_retries` and `retry_on_failure` are accepted and have no effect.\n\nModel lifecycle settings: `prompt_model_auto_upgrade_strategy` ('none', 'early_adopter', 'middle_of_road', 'cautious_adopter'), `prompt_model_auto_rollback_enabled`, `prompt_model_auto_rollback_triggers` (list of 'governance_flag', 'governance_block', 'agent_run_failed'; 'agent_eval_fail' is accepted and never fires).\n\nRun limits (each must be greater than 0; pass the paired `set_<name>: true` with the value omitted to remove one): `max_credits_per_run`, `max_credits_per_period`, `max_runs_per_hour`, `max_runs_per_day`, `max_runs_total`. A runs-per-hour or per-day value above the plan's run quota is rejected with 400.\n\nReplacing the workflow from an export:\n- Pass `agent_definition` with the JSON shape produced by `GET /agents/{id}/export`. Update only touches the workflow + agent metadata \u2014 alert_configs, evaluation_criteria, governance_policies, schedules, and solution links from the imported file are NOT applied (use the dedicated endpoints for those, or `POST /agents` to import as a new agent).\n- `entity_remap: {source_uuid: target_uuid}` substitutes workflow entity refs before save (same shape as `POST /agents`).\n\nAt least one field must be provided.\n\nAuth & scoping:\n- Requires `X-API-Key` header or OAuth Bearer token. You can only update agents belonging to your account.",
         "operationId": "update_agent_api_agents__agent_id__put",
         "parameters": [
           {
@@ -17188,7 +18244,7 @@
     },
     "/agents/{agent_id}/definition": {
       "get": {
-        "description": "Fetch the current agent definition from the main branch.\n\nThe response includes `change_id` which must be provided when updating the definition (optimistic locking).\n\nThe definition contains the agent's step workflow. Available step types:\n- `prompt_call`: Call an LLM with a prompt template\n- `retrieval`: Search a knowledge base\n- `regex_replace`: Reshape text via ordered regex find/replace rules\n- `repeat_until`: Run a body (`body[]`) again until its `conditions` match the iteration's verdict or `max_iterations` (1\u20131000, default 3) is reached. Fields: `conditions`, `match`, optional `verdict_template`, `output` (`last` or `all`), `fail_when_max_reached`\n- `evaluate_step`: Score a selected previous step output and emit JSON with `score`, `passed`, and `pass_threshold` (fields: `target_step_id`, `evaluation_prompt`, `pass_threshold`, optional `evaluation_tier`, optional `expectation_config`)\n- `extract_data`: Progressively read and analyze large input\n- `extract_content`: Extract structured data (JSON, HTML, XML)\n- `add_chat_turn` / `load_chat_history`: Record a turn or load running history from a conversation memory bank\n- `add_memory` / `search_memory` / `load_memory`: Write, semantic-search, or load entries on a general memory bank\n- `send_email`: Send email with step output\n- `webhook_call`: POST data to an external URL\n- `write_aws_s3_object`: Write output to S3\n- `call_agent`: Invoke another agent\n- `write_metadata`: Write a value to content metadata (for filtering/gates; content-triggered agents only. Fields: `metadata_key`, `content`)\n- `write_content_attachment`: Write a file-backed attachment to content (optionally indexed for retrieval; content-triggered agents only. Fields: `attachment_key`, `content`, `content_type`, `indexed`)\n- `load_content_attachment`: Load a previously written attachment (content-triggered agents only. Fields: `attachment_key`)\n- `load_content`: Load the full text body of a source document (typically used with content-triggered agents; can also load by explicit `content_version_id`. Fields: `content_version_id` optional)\n- `parallel`: Run its named `lanes` at the same time. The step after it reads their results as the block's output: a JSON object keyed by lane name, or its `output_template`, where `{{lane.<name>}}` is a lane's result\n- `text`: Produce output from a template, and select files with `attachments`\n- `for_each`: Iterate a body over a list of items (body lives in `body[]`)\n- `if_else`: Conditional dispatch. Evaluates `conditions` and runs `then_steps` on match, otherwise the optional `else_steps`. The chosen branch's output flows to the if_else step's own `child_steps` (post-branch continuation chain).\n- `switch`: Single-discriminator dispatch. Renders `discriminator` (default `{{input}}`) and routes to the first matching `cases[]` entry (equality by default; pass a list in `match` for `$in` semantics) or to `else_steps` when nothing matches. The chosen case's output flows to the switch step's own `child_steps`.\n\nEach list of steps (`child_steps`, a branch arm, a loop body, a lane) holds at most one step; steps that run at the same time are a `parallel` block's lanes. A scope's result (a branch arm's, a loop iteration's, a lane's) is its last step's output; an empty arm's is the branch's input, and an empty lane's the block's input.\n\n`run_result` marks a step's output as the run's answer. Only a `prompt_call`, `text`, `call_agent`, `generate_image`, `generate_audio` or `generate_video` step may carry it; a run reaches at most one, and no loop body holds one. Plain text: a `text` or `prompt_call` step carrying it. JSON: a `text` step whose template is a single placeholder naming a JSON step, or that sets `content_type` `application/json`. HTML: a `text` step whose `content_type` is `text/html`. Files or generated media: the flag's `attachments`, a `text` step's `attachments`, or a generate step carrying it. A streamed answer: a `prompt_call` carrying it with `stream` on. No answer: no step carries it, and the agent reports success at start or at completion.\n\nAuth & scoping:\n- Requires `X-API-Key` header or OAuth Bearer token. You can only access agents belonging to your account.",
+        "description": "Fetch the latest agent definition from the main branch, or the version named by `version_id`.\n\nThe response includes `latest_change_id`, which must be provided as `expected_change_id` when updating the definition (optimistic locking).\n\nThe definition contains the agent's step workflow. Available step types:\n- `prompt_call`: Call an LLM with a prompt template\n- `retrieval`: Search a knowledge base\n- `regex_replace`: Reshape text via ordered regex find/replace rules\n- `repeat_until`: Run a body (`body[]`) again until its `conditions` match the iteration's verdict or `max_iterations` (1\u20131000, default 3) is reached. Fields: `conditions`, `match`, optional `verdict_template`, `output` (`last` or `all`), `fail_when_max_reached`\n- `evaluate_step`: Score a selected previous step output and emit JSON with `score`, `passed`, and `pass_threshold` (fields: `target_step_id`, `evaluation_prompt`, `pass_threshold`, optional `evaluation_tier`, optional `expectation_config`)\n- `extract_data`: Progressively read and analyze large input\n- `extract_content`: Extract structured data (JSON, HTML, XML)\n- `add_chat_turn` / `load_chat_history`: Record a turn or load the most recent turns from a conversation memory bank\n- `add_memory` / `search_memory` / `load_memory`: Write, semantic-search, or load the most recent entries on a general memory bank\n- `send_email`: Send email with step output\n- `webhook_call`: POST data to an external URL\n- `write_aws_s3_object`: Write output to your own S3 bucket through an IAM role you create (`role_arn`; setup guide: https://seclai.com/docs/aws-s3-setup)\n- `call_agent`: Invoke another agent\n- `write_metadata`: Write a value to content metadata (for filtering/gates; content-triggered agents only. Fields: `metadata_key`, `content`)\n- `write_content_attachment`: Write a file-backed attachment to content (optionally indexed for retrieval; content-triggered agents only. Fields: `attachment_key`, `content`, `content_type`, `indexed`)\n- `load_content_attachment`: Load a previously written attachment (content-triggered agents only. Fields: `attachment_key`)\n- `load_content`: Load the full text body of a source document (typically used with content-triggered agents; can also load by explicit `content_version_id`. Fields: `content_version_id` optional)\n- `parallel`: Run its named `lanes` at the same time. The step after it reads their results as the block's output: a JSON object keyed by lane name, or its `output_template`, where `{{lane.<name>}}` is a lane's result\n- `text`: Produce output from a template, and select files with `attachments`\n- `for_each`: Iterate a body over a list of items (body lives in `body[]`)\n- `if_else`: Conditional dispatch. Evaluates `conditions` and runs `then_steps` on match, otherwise the optional `else_steps`. The chosen branch's output flows to the if_else step's own `child_steps` (post-branch continuation chain).\n- `switch`: Single-discriminator dispatch. Renders `discriminator` (default `{{input}}`) and routes to the first matching `cases[]` entry (equality by default; pass a list in `match` for `$in` semantics) or to `else_steps` when nothing matches. The chosen case's output flows to the switch step's own `child_steps`.\n\nEach list of steps (`child_steps`, a branch arm, a loop body, a lane) holds at most one step; steps that run at the same time are a `parallel` block's lanes. A scope's result (a branch arm's, a loop iteration's, a lane's) is its last step's output; an empty arm's is the branch's input, and an empty lane's the block's input.\n\n`run_result` marks a step's output as the run's answer. Only a `prompt_call`, `text`, `call_agent`, `generate_image`, `generate_audio` or `generate_video` step may carry it; a run reaches at most one, and no loop body holds one. Plain text: a `text` or `prompt_call` step carrying it. JSON: a `text` step whose template is a single placeholder naming a JSON step, or that sets `content_type` `application/json`. HTML: a `text` step whose `content_type` is `text/html`. Files or generated media: the flag's `attachments`, a `text` step's `attachments`, or a generate step carrying it. A streamed answer: a `prompt_call` carrying it with `stream` on. No answer: no step carries it, and the agent reports success at start or at completion.\n\nAuth & scoping:\n- Requires `X-API-Key` header or OAuth Bearer token. You can only access agents belonging to your account.",
         "operationId": "get_agent_definition_api_agents__agent_id__definition_get",
         "parameters": [
           {
@@ -17198,6 +18254,24 @@
             "schema": {
               "title": "Agent Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "A version to read instead of the latest: a version ID, a version tag, `live` or `latest`. Anything but `live` requires a plan with agent versioning.",
+            "in": "query",
+            "name": "version_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A version to read instead of the latest: a version ID, a version tag, `live` or `latest`. Anything but `live` requires a plan with agent versioning.",
+              "title": "Version Id"
             }
           },
           {
@@ -17253,7 +18327,7 @@
         ]
       },
       "put": {
-        "description": "Update the agent's definition on the main branch.\n\nUses **optimistic locking**: provide `expected_change_id` from the last `GET /agents/{agent_id}/definition`. Returns `409 Conflict` if the definition was modified since your last read.\n\nThe definition contains the agent's step workflow. Step types include `prompt_call`, `retrieval`, `regex_replace`, `evaluate_step`, `extract_data`, `extract_content`, `add_chat_turn`, `load_chat_history`, `add_memory`, `search_memory`, `load_memory`, `send_email`, `webhook_call`, `write_aws_s3_object`, `call_agent`, `write_metadata`, `write_content_attachment`, `load_content_attachment`, `load_content`, `text`, `for_each`, `repeat_until`, `if_else`, `switch` and `parallel`.\n\nEach list of steps (`child_steps`, a branch arm, a loop body, a lane) holds at most one step. A list of more than one step is stored as a `parallel` block with one lane per step, which no later step reads.\n\n**parallel** starts every lane in `lanes` with the block's input, and the step after it starts once every lane has finished. Its output is a JSON object keyed by lane name, or its `output_template`, where `{{lane.<name>}}` is a lane's result.\n\n`run_result` marks a step's output as the run's answer. Only a `prompt_call`, `text`, `call_agent`, `generate_image`, `generate_audio` or `generate_video` step may carry it; a run reaches at most one, and no loop body holds one. Plain text: a `text` or `prompt_call` step carrying it. JSON: a `text` step whose template is a single placeholder naming a JSON step, or that sets `content_type` `application/json`. HTML: a `text` step whose `content_type` is `text/html`. Files or generated media: the flag's `attachments`, a `text` step's `attachments`, or a generate step carrying it. A streamed answer: a `prompt_call` carrying it with `stream` on. No answer: no step carries it, and the agent reports success at start or at completion.\n\n**repeat_until** runs its `body[]`, then tests its `conditions` against the iteration's verdict (`verdict_template`, else the iteration's value); it repeats until they match or `max_iterations` is reached.\n\n**if_else** runs `then_steps` when its `conditions` match, otherwise its optional `else_steps`. Either branch's output flows to the if_else step's own `child_steps` (the post-branch continuation chain).\n\n**switch** dispatches on a `discriminator` template (default `{{input}}`) to the first matching case (equality by default; pass a list in `match` for `$in` semantics) or to `else_steps` when no case matches. Cases own their own `steps` subtrees; the chosen branch's output flows to the switch step's own `child_steps`.\n\nAuth & scoping:\n- Requires `X-API-Key` header or OAuth Bearer token. You can only update agents belonging to your account.",
+        "description": "Update the agent's definition on the main branch.\n\nUses **optimistic locking**: provide `expected_change_id` from the last `GET /agents/{agent_id}/definition`. Returns `409 Conflict` if a newer version of the agent was saved since your last read, including one that changed only a trigger's settings.\n\nThe definition contains the agent's step workflow. Step types include `prompt_call`, `retrieval`, `regex_replace`, `evaluate_step`, `extract_data`, `extract_content`, `add_chat_turn`, `load_chat_history`, `add_memory`, `search_memory`, `load_memory`, `send_email`, `webhook_call`, `write_aws_s3_object`, `call_agent`, `write_metadata`, `write_content_attachment`, `load_content_attachment`, `load_content`, `text`, `for_each`, `repeat_until`, `if_else`, `switch` and `parallel`.\n\nEach list of steps (`child_steps`, a branch arm, a loop body, a lane) holds at most one step. A list of more than one step is stored as a `parallel` block with one lane per step, which no later step reads.\n\n**parallel** starts every lane in `lanes` with the block's input, and the step after it starts once every lane has finished. Its output is a JSON object keyed by lane name, or its `output_template`, where `{{lane.<name>}}` is a lane's result.\n\n`run_result` marks a step's output as the run's answer. Only a `prompt_call`, `text`, `call_agent`, `generate_image`, `generate_audio` or `generate_video` step may carry it; a run reaches at most one, and no loop body holds one. Plain text: a `text` or `prompt_call` step carrying it. JSON: a `text` step whose template is a single placeholder naming a JSON step, or that sets `content_type` `application/json`. HTML: a `text` step whose `content_type` is `text/html`. Files or generated media: the flag's `attachments`, a `text` step's `attachments`, or a generate step carrying it. A streamed answer: a `prompt_call` carrying it with `stream` on. No answer: no step carries it, and the agent reports success at start or at completion.\n\n**repeat_until** runs its `body[]`, then tests its `conditions` against the iteration's verdict (`verdict_template`, else the iteration's value); it repeats until they match or `max_iterations` is reached.\n\n**if_else** runs `then_steps` when its `conditions` match, otherwise its optional `else_steps`. Either branch's output flows to the if_else step's own `child_steps` (the post-branch continuation chain).\n\n**switch** dispatches on a `discriminator` template (default `{{input}}`) to the first matching case (equality by default; pass a list in `match` for `$in` semantics) or to `else_steps` when no case matches. Cases own their own `steps` subtrees; the chosen branch's output flows to the switch step's own `child_steps`.\n\nAuth & scoping:\n- Requires `X-API-Key` header or OAuth Bearer token. You can only update agents belonging to your account.",
         "operationId": "update_agent_definition_api_agents__agent_id__definition_put",
         "parameters": [
           {
@@ -17820,6 +18894,25 @@
             }
           },
           {
+            "description": "Only rows from runs that started on this version",
+            "in": "query",
+            "name": "version_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only rows from runs that started on this version",
+              "title": "Version Id"
+            }
+          },
+          {
             "$ref": "#/components/parameters/X-Account-Id"
           },
           {
@@ -17971,6 +19064,25 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "Only rows from runs that started on this version",
+            "in": "query",
+            "name": "version_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only rows from runs that started on this version",
+              "title": "Version Id"
             }
           },
           {
@@ -18238,6 +19350,25 @@
               ],
               "description": "Filter runs by status",
               "title": "Status"
+            }
+          },
+          {
+            "description": "Only runs that started on this version of the agent",
+            "in": "query",
+            "name": "version_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only runs that started on this version of the agent",
+              "title": "Version Id"
             }
           },
           {
@@ -19063,6 +20194,436 @@
         ]
       }
     },
+    "/agents/{agent_id}/version-history": {
+      "get": {
+        "description": "Every recorded move of the agent's live version (a promotion) and of its version tags, newest first. Requires a plan with agent versioning.",
+        "operationId": "list_agent_version_history_api_agents__agent_id__version_history_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Agent Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page number, starting at 1.",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "description": "Page number, starting at 1.",
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Records per page.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "description": "Records per page.",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/X-Account-Id"
+          },
+          {
+            "$ref": "#/components/parameters/Seclai-Version"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentVersionLedgerResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableError"
+                }
+              }
+            },
+            "description": "A dependency is unavailable. `database_unavailable` is temporary (for example routine maintenance) and carries a `Retry-After` header, after which the request can be retried unchanged. `vector_store_unavailable` means the vector store backing an embeddings operation is not configured; it carries no `Retry-After` because it does not clear without an operator.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying. Sent only with `database_unavailable`.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List an agent's version history",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/agents/{agent_id}/version-tags/{tag}": {
+      "delete": {
+        "description": "Removes the tag. A run naming it is then refused as not found, and so is each call of a `call_agent` step naming it; `warnings` lists those agents. Requires a plan with agent versioning.",
+        "operationId": "remove_agent_version_tag_api_agents__agent_id__version_tags__tag__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Agent Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tag",
+            "required": true,
+            "schema": {
+              "title": "Tag",
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/X-Account-Id"
+          },
+          {
+            "$ref": "#/components/parameters/Seclai-Version"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentVersionTagResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableError"
+                }
+              }
+            },
+            "description": "A dependency is unavailable. `database_unavailable` is temporary (for example routine maintenance) and carries a `Retry-After` header, after which the request can be retried unchanged. `vector_store_unavailable` means the vector store backing an embeddings operation is not configured; it carries no `Retry-After` because it does not clear without an operator.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying. Sent only with `database_unavailable`.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Remove a version tag from an agent",
+        "tags": [
+          "agents"
+        ]
+      },
+      "put": {
+        "description": "Puts the tag on the version, moving it there if it is on another version of this agent. Callers that run by the tag (`version_id` on a run, or a `call_agent` step's `agent_version`) then run this version; runs already in flight keep theirs. Live does not move. Tag names are 1-64 lowercase letters, digits, `.`, `_` and `-`; `live`, `latest` and version IDs are refused. Never refused for what the version references: `warnings` lists it. Requires a plan with agent versioning.",
+        "operationId": "put_agent_version_tag_api_agents__agent_id__version_tags__tag__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Agent Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tag",
+            "required": true,
+            "schema": {
+              "title": "Tag",
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/X-Account-Id"
+          },
+          {
+            "$ref": "#/components/parameters/Seclai-Version"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentVersionTagRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentVersionTagResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableError"
+                }
+              }
+            },
+            "description": "A dependency is unavailable. `database_unavailable` is temporary (for example routine maintenance) and carries a `Retry-After` header, after which the request can be retried unchanged. `vector_store_unavailable` means the vector store backing an embeddings operation is not configured; it carries no `Retry-After` because it does not clear without an operator.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying. Sent only with `database_unavailable`.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Put a version tag on an agent version",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/agents/{agent_id}/versions": {
+      "get": {
+        "description": "Every saved change of an agent is a version. Lists them newest first, saying which is live (runs when no version is named) and which is latest (what an update is based on), with how the live version went live. Requires a plan with agent versioning.",
+        "operationId": "list_agent_versions_api_agents__agent_id__versions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Agent Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page number, starting at 1.",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "description": "Page number, starting at 1.",
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Versions per page.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "description": "Versions per page.",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/X-Account-Id"
+          },
+          {
+            "$ref": "#/components/parameters/Seclai-Version"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentVersionListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableError"
+                }
+              }
+            },
+            "description": "A dependency is unavailable. `database_unavailable` is temporary (for example routine maintenance) and carries a `Retry-After` header, after which the request can be retried unchanged. `vector_store_unavailable` means the vector store backing an embeddings operation is not configured; it carries no `Retry-After` because it does not clear without an operator.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying. Sent only with `database_unavailable`.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List agent versions",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/agents/{agent_id}/versions/{version_id}/promote": {
+      "post": {
+        "description": "Makes the version live: every run that names no version runs it, from schedules, email, Slack, content and drive events, `call_agent`, the API, MCP and the UI. Runs already in flight keep their version. The promote is never refused for what the version references; `warnings` lists what it leaves uncovered or broken. Requires a plan with agent versioning.",
+        "operationId": "promote_agent_version_api_agents__agent_id__versions__version_id__promote_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Agent Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/X-Account-Id"
+          },
+          {
+            "$ref": "#/components/parameters/Seclai-Version"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentVersionPromoteResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableError"
+                }
+              }
+            },
+            "description": "A dependency is unavailable. `database_unavailable` is temporary (for example routine maintenance) and carries a `Retry-After` header, after which the request can be retried unchanged. `vector_store_unavailable` means the vector store backing an embeddings operation is not configured; it carries no `Retry-After` because it does not clear without an operator.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying. Sent only with `database_unavailable`.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Promote an agent version to live",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
     "/ai-assistant/feedback": {
       "post": {
         "description": "Submit thumbs-up/down feedback on any AI assistant interaction. Negative feedback with a comment is analyzed for concerning issues.\n\nAuth: requires ``X-API-Key`` header or OAuth Bearer token.",
@@ -19827,6 +21388,25 @@
               ],
               "description": "To (ISO 8601)",
               "title": "Time To"
+            }
+          },
+          {
+            "description": "Only alerts about one run that started on this agent version, and consecutive-failure, error-rate and run-burst alerts that count only its runs. Some of the latter were not emailed and are left out of the unfiltered list",
+            "in": "query",
+            "name": "version_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only alerts about one run that started on this agent version, and consecutive-failure, error-rate and run-burst alerts that count only its runs. Some of the latter were not emailed and are left out of the unfiltered list",
+              "title": "Version Id"
             }
           },
           {
@@ -20924,7 +22504,7 @@
     },
     "/cloud-drives/{connection_id}": {
       "delete": {
-        "description": "Soft-delete a connection and clear its tokens. Refused with **409** while anything still depends on it \u2014 a live agent trigger, or a `cloud_drive` content source ingesting into a knowledge base. `GET /{connection_id}/agents` shows which agents reference it, but does NOT list content sources, so treat the 409 as the authoritative check rather than a clean /agents response.\n\nRequires an API key or OAuth token scoped to the account. Cloud-drive secrets are never returned.",
+        "description": "Soft-delete a connection and clear its tokens. Refused with **409** while anything still depends on it \u2014 a trigger of an agent that exists or was archived by a plan downgrade, or a `cloud_drive` content source ingesting into a knowledge base. `GET /{connection_id}/agents` shows which agents reference it, but does NOT list content sources or archived agents, so treat the 409 as the authoritative check rather than a clean /agents response.\n\nRequires an API key or OAuth token scoped to the account. Cloud-drive secrets are never returned.",
         "operationId": "delete_cloud_drive_api_api_cloud_drives__connection_id__delete",
         "parameters": [
           {
@@ -21206,7 +22786,7 @@
     },
     "/cloud-drives/{connection_id}/disconnect": {
       "post": {
-        "description": "Revoke and clear the stored tokens and stop change notifications, keeping the connection row so it can be reconnected from the app. Agents bound to it stop firing until it is reconnected.\n\nRequires an API key or OAuth token scoped to the account. Cloud-drive secrets are never returned.",
+        "description": "Clear the stored tokens and stop change notifications, keeping the connection row so it can be reconnected from the app. Agents bound to it stop firing until it is reconnected. The grant is not revoked at the provider.\n\nRequires an API key or OAuth token scoped to the account. Cloud-drive secrets are never returned.",
         "operationId": "disconnect_cloud_drive_api_api_cloud_drives__connection_id__disconnect_post",
         "parameters": [
           {
@@ -21358,7 +22938,7 @@
     },
     "/contents/{source_connection_content_version}": {
       "delete": {
-        "description": "Delete a content item (a `SourceConnectionContentVersion`).\n\nUse this to remove an uploaded or indexed item from your account. Deleting content can affect agents and knowledge base workflows that reference this item.\n\nAuth & scoping:\n- Requires `X-API-Key` header or OAuth Bearer token. You can only delete content belonging to your account.\n- A key bound to a user must belong to an owner or administrator of the account; a viewer's key is refused with 403 `permission_denied`. Account-scoped keys carry no user and are unaffected.",
+        "description": "Delete a content item (a `SourceConnectionContentVersion`).\n\nUse this to remove an uploaded or indexed item from your account. Deleting content can affect agents and knowledge base workflows that reference this item.\n\nAuth & scoping:\n- Requires `X-API-Key` header or OAuth Bearer token. You can only delete content belonging to your account.\n- A key bound to a user must belong to an owner or administrator of the account; a member's key is refused with 403 `permission_denied`. Account-scoped keys carry no user and are unaffected.",
         "operationId": "delete_content_api_contents__source_connection_content_version__delete",
         "parameters": [
           {
@@ -21504,7 +23084,7 @@
         ]
       },
       "put": {
-        "description": "Replace a content version using a small inline text payload.\n\n**Maximum payload size:** 8192 bytes (UTF-8).\n\n**Supported content types:**\n- `application/json`\n- `application/xml`\n- `text/csv`\n- `text/html`\n- `text/markdown`\n- `text/plain`\n- `text/x-markdown`\n- `text/xml`\n\nNotes:\n- A key bound to a user must belong to an owner or administrator of the account; a viewer's key is refused with 403 `permission_denied`. Account-scoped keys carry no user and are unaffected.\n- Use this endpoint for small text payloads; larger files should use `/upload`.\n- `title` is merged into `metadata.title` when not already present.\n- The replacement is indexed in the background. This `SourceConnectionContentVersion` ID keeps working, and reads return the previous content until indexing finishes; poll `list_source_content_status` to follow it. The returned `content_version_id` is the new version.",
+        "description": "Replace a content version using a small inline text payload.\n\n**Maximum payload size:** 8192 bytes (UTF-8).\n\n**Supported content types:**\n- `application/json`\n- `application/xml`\n- `text/csv`\n- `text/html`\n- `text/markdown`\n- `text/plain`\n- `text/x-markdown`\n- `text/xml`\n\nNotes:\n- A key bound to a user must belong to an owner or administrator of the account; a member's key is refused with 403 `permission_denied`. Account-scoped keys carry no user and are unaffected.\n- Use this endpoint for small text payloads; larger files should use `/upload`.\n- `title` is merged into `metadata.title` when not already present.\n- The replacement is indexed in the background. This `SourceConnectionContentVersion` ID keeps working, and reads return the previous content until indexing finishes; poll `list_source_content_status` to follow it. The returned `content_version_id` is the new version.",
         "operationId": "replace_content_with_inline_text_api_contents__source_connection_content_version__put",
         "parameters": [
           {
@@ -22080,7 +23660,7 @@
     },
     "/contents/{source_connection_content_version}/upload": {
       "post": {
-        "description": "Upload a new file and replace the content backing an existing `SourceConnectionContentVersion`.\n\nThis behaves like a source file upload, but it targets an existing content version ID. This is useful when you want to correct or update an uploaded document while keeping references stable.\n\n**Maximum file size:** 209715200 bytes, except `image/svg+xml` at 5242880 bytes (SVG is sanitized before it is stored).\n\n**Supported MIME types:**\n- `application/atom+xml`\n- `application/epub+zip`\n- `application/json`\n- `application/pdf`\n- `application/rss+xml`\n- `application/rtf`\n- `application/vnd.ms-excel`\n- `application/vnd.ms-outlook`\n- `application/vnd.ms-powerpoint`\n- `application/vnd.openxmlformats-officedocument.presentationml.presentation`\n- `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`\n- `application/vnd.openxmlformats-officedocument.wordprocessingml.document`\n- `application/x-ipynb+json`\n- `application/xhtml+xml`\n- `application/xml`\n- `application/zip`\n- `audio/aac`\n- `audio/amr`\n- `audio/flac`\n- `audio/mp4`\n- `audio/mpeg`\n- `audio/ogg`\n- `audio/opus`\n- `audio/wav`\n- `audio/webm`\n- `image/bmp`\n- `image/gif`\n- `image/jpeg`\n- `image/png`\n- `image/svg+xml`\n- `image/tiff`\n- `image/webp`\n- `message/rfc822`\n- `text/calendar`\n- `text/csv`\n- `text/html`\n- `text/javascript`\n- `text/markdown`\n- `text/plain`\n- `text/tab-separated-values`\n- `text/vcard`\n- `text/vtt`\n- `text/x-c`\n- `text/x-c++`\n- `text/x-csharp`\n- `text/x-go`\n- `text/x-ini`\n- `text/x-java`\n- `text/x-log`\n- `text/x-markdown`\n- `text/x-php`\n- `text/x-python`\n- `text/x-ruby`\n- `text/x-rust`\n- `text/x-shellscript`\n- `text/x-sql`\n- `text/x-subrip`\n- `text/x-tex`\n- `text/x-toml`\n- `text/x-typescript`\n- `text/xml`\n- `text/yaml`\n- `video/3gpp`\n- `video/mp2t`\n- `video/mp4`\n- `video/mpeg`\n- `video/quicktime`\n- `video/webm`\n- `video/x-matroska`\n- `video/x-msvideo`\n\nNotes:\n- A key bound to a user must belong to an owner or administrator of the account; a viewer's key is refused with 403 `permission_denied`. Account-scoped keys carry no user and are unaffected.\n- The replacement is indexed in the background. This `SourceConnectionContentVersion` ID keeps working, and reads return the previous content until indexing finishes; poll `list_source_content_status` to follow it. The returned `content_version_id` is the new version.\n- If the uploaded file's content type is `application/octet-stream`, the server attempts to infer the type from the file extension.\n- Use `metadata` to attach an arbitrary JSON object of metadata (for example `metadata={\"category\":\"docs\"}`).\n- `title` is a convenience field and is merged into the metadata as `metadata.title` (it does not override an existing `metadata.title`).\n- For backwards compatibility, you can also pass form fields named `metadata_<key>` (for example `metadata_author=...`). These override keys from `metadata`.\n\nAuth & scoping:\n- Requires `X-API-Key` header or OAuth Bearer token. You can only replace content belonging to your account.",
+        "description": "Upload a new file and replace the content backing an existing `SourceConnectionContentVersion`.\n\nThis behaves like a source file upload, but it targets an existing content version ID. This is useful when you want to correct or update an uploaded document while keeping references stable.\n\n**Maximum file size:** 209715200 bytes, except `image/svg+xml` at 5242880 bytes (SVG is sanitized before it is stored).\n\n**Supported MIME types:**\n- `application/atom+xml`\n- `application/epub+zip`\n- `application/json`\n- `application/pdf`\n- `application/rss+xml`\n- `application/rtf`\n- `application/vnd.ms-excel`\n- `application/vnd.ms-outlook`\n- `application/vnd.ms-powerpoint`\n- `application/vnd.openxmlformats-officedocument.presentationml.presentation`\n- `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`\n- `application/vnd.openxmlformats-officedocument.wordprocessingml.document`\n- `application/x-ipynb+json`\n- `application/xhtml+xml`\n- `application/xml`\n- `application/zip`\n- `audio/aac`\n- `audio/amr`\n- `audio/flac`\n- `audio/mp4`\n- `audio/mpeg`\n- `audio/ogg`\n- `audio/opus`\n- `audio/wav`\n- `audio/webm`\n- `image/bmp`\n- `image/gif`\n- `image/jpeg`\n- `image/png`\n- `image/svg+xml`\n- `image/tiff`\n- `image/webp`\n- `message/rfc822`\n- `text/calendar`\n- `text/csv`\n- `text/html`\n- `text/javascript`\n- `text/markdown`\n- `text/plain`\n- `text/tab-separated-values`\n- `text/vcard`\n- `text/vtt`\n- `text/x-c`\n- `text/x-c++`\n- `text/x-csharp`\n- `text/x-go`\n- `text/x-ini`\n- `text/x-java`\n- `text/x-log`\n- `text/x-markdown`\n- `text/x-php`\n- `text/x-python`\n- `text/x-ruby`\n- `text/x-rust`\n- `text/x-shellscript`\n- `text/x-sql`\n- `text/x-subrip`\n- `text/x-tex`\n- `text/x-toml`\n- `text/x-typescript`\n- `text/xml`\n- `text/yaml`\n- `video/3gpp`\n- `video/mp2t`\n- `video/mp4`\n- `video/mpeg`\n- `video/quicktime`\n- `video/webm`\n- `video/x-matroska`\n- `video/x-msvideo`\n\nNotes:\n- A key bound to a user must belong to an owner or administrator of the account; a member's key is refused with 403 `permission_denied`. Account-scoped keys carry no user and are unaffected.\n- The replacement is indexed in the background. This `SourceConnectionContentVersion` ID keeps working, and reads return the previous content until indexing finishes; poll `list_source_content_status` to follow it. The returned `content_version_id` is the new version.\n- If the uploaded file's content type is `application/octet-stream`, the server attempts to infer the type from the file extension.\n- Use `metadata` to attach an arbitrary JSON object of metadata (for example `metadata={\"category\":\"docs\"}`).\n- `title` is a convenience field and is merged into the metadata as `metadata.title` (it does not override an existing `metadata.title`).\n- For backwards compatibility, you can also pass form fields named `metadata_<key>` (for example `metadata_author=...`). These override keys from `metadata`.\n\nAuth & scoping:\n- Requires `X-API-Key` header or OAuth Bearer token. You can only replace content belonging to your account.",
         "operationId": "upload_file_to_content_api_contents__source_connection_content_version__upload_post",
         "parameters": [
           {
@@ -22929,7 +24509,7 @@
     },
     "/governance/ai-assistant/{conversation_id}/accept": {
       "post": {
-        "description": "Execute the proposed policy changes from a governance AI assistant conversation. Each action is applied in order and results are returned.\n\nAuth: requires `X-API-Key` header or OAuth Bearer token with governance access.",
+        "description": "Execute the proposed policy changes from a governance AI assistant conversation. Each action is applied in order and results are returned.\n\nAuth: requires `X-API-Key` header or OAuth Bearer token with governance access. The key's user must be an owner or administrator of the account; a member's key is refused with 403 `permission_denied`.",
         "operationId": "governance_ai_accept_api_governance_ai_assistant__conversation_id__accept_post",
         "parameters": [
           {
@@ -22964,7 +24544,7 @@
             "description": "Plan already accepted/declined or AI error."
           },
           "403": {
-            "description": "Plan does not include governance access."
+            "description": "Plan does not include governance access, or the key's user is not an owner or administrator of the account (`error.code` is `permission_denied`)."
           },
           "422": {
             "content": {
@@ -23003,7 +24583,7 @@
     },
     "/governance/ai-assistant/{conversation_id}/decline": {
       "post": {
-        "description": "Reject a previously proposed governance AI assistant plan without applying any changes. The conversation is marked as declined and no policy modifications are made.\n\nAuth: requires `X-API-Key` header or OAuth Bearer token with governance access.",
+        "description": "Reject a previously proposed governance AI assistant plan without applying any changes. The conversation is marked as declined and no policy modifications are made.\n\nAuth: requires `X-API-Key` header or OAuth Bearer token with governance access. The key's user must be an owner or administrator of the account; a member's key is refused with 403 `permission_denied`.",
         "operationId": "governance_ai_decline_api_governance_ai_assistant__conversation_id__decline_post",
         "parameters": [
           {
@@ -23031,7 +24611,7 @@
             "description": "Plan already accepted/declined or AI error."
           },
           "403": {
-            "description": "Plan does not include governance access."
+            "description": "Plan does not include governance access, or the key's user is not an owner or administrator of the account (`error.code` is `permission_denied`)."
           },
           "422": {
             "content": {
@@ -24961,7 +26541,7 @@
     },
     "/models/alerts/mark-all-read": {
       "post": {
-        "description": "Mark all model lifecycle alerts as read for the account.\n\nAuth & scoping:\n- Requires `X-API-Key` header or OAuth Bearer token. Scoped to the caller's account.",
+        "description": "Mark all model lifecycle alerts as read for the account.\n\nAuth & scoping:\n- Requires `X-API-Key` header or OAuth Bearer token. Scoped to the caller's account.\n- A key bound to a user must belong to an owner or administrator of the account; a member's key is refused with 403 `permission_denied`.",
         "operationId": "mark_all_read_api_models_alerts_mark_all_read_post",
         "parameters": [
           {
@@ -24974,6 +26554,9 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "The key's user is not an owner or administrator of the account (`error.code` is `permission_denied`)."
           },
           "503": {
             "content": {
@@ -25050,7 +26633,7 @@
     },
     "/models/alerts/{alert_id}/read": {
       "patch": {
-        "description": "Mark a single model lifecycle alert as read (dismissed).\n\nAuth & scoping:\n- Requires `X-API-Key` header or OAuth Bearer token. The alert must belong to the caller's account.",
+        "description": "Mark a single model lifecycle alert as read (dismissed).\n\nAuth & scoping:\n- Requires `X-API-Key` header or OAuth Bearer token. The alert must belong to the caller's account.\n- A key bound to a user must belong to an owner or administrator of the account; a member's key is refused with 403 `permission_denied`.",
         "operationId": "mark_read_api_models_alerts__alert_id__read_patch",
         "parameters": [
           {
@@ -25073,6 +26656,9 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "The key's user is not an owner or administrator of the account (`error.code` is `permission_denied`)."
           },
           "422": {
             "content": {
@@ -25370,7 +26956,7 @@
         ]
       },
       "post": {
-        "description": "Create and schedule a model playground experiment.\n\nRuns the given prompt against 1-10 models in parallel and optionally evaluates the outputs with an LLM judge.\n\nAuth & scoping:\n- Requires `X-API-Key` header or OAuth Bearer token.\n- When the credential is bound to a user, the experiment belongs to that user; only that user or an account-scoped key can cancel or delete it.",
+        "description": "Create and schedule a model playground experiment.\n\nRuns the given prompt against 1-10 models in parallel and optionally evaluates the outputs with an LLM judge.\n\nAuth & scoping:\n- Requires `X-API-Key` header or OAuth Bearer token.\n- When the credential is bound to a user, the experiment belongs to that user; only that user or an account-scoped key can cancel or delete it.\n- A key bound to a user must belong to an owner or administrator of the account; a member's key is refused with 403 `permission_denied`.\n\nLimits:\n- An account and the organizations it pays for may have 10 experiments pending or running at once (3 on a trial). Past that, the request is refused with 429 and error code `experiment_limit_reached`, carrying `limit` and `running`. A canceled experiment counts until its task finishes or its worker is found stopped.\n- The compared models start only when the account's credits cover their combined estimated cost and the plan's hourly and daily prompt-call limits allow them; otherwise each fails with the reason as its `error`. The evaluator is checked separately: if it is refused, the evaluation's `summary` gives the reason and `rankings` is empty.\n- On a trial, a chat model whose output limit is above 4,096 tokens is limited to 4,096, including any limit a `json_template` sets; a model result cut off there carries a `notice`.\n- A `json_template` may hold only the keys the model's payload schema lists, in every object whose keys the schema lists; another key is refused with 422. Before the call, every output limit it names, and `max_tokens`, is set to the lowest positive limit it sets, at most the call's cap; answer counts (`n`, `candidate_count`, `candidateCount`) become 1 and an Anthropic thinking budget falls below that limit.",
         "operationId": "create_experiment_api_models_playground_experiments_post",
         "parameters": [
           {
@@ -25401,6 +26987,9 @@
             },
             "description": "Successful Response"
           },
+          "403": {
+            "description": "The key's user is not an owner or administrator of the account (`error.code` is `permission_denied`)."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -25410,6 +26999,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "429": {
+            "description": "The running-experiment limit is reached (`error.code` is `experiment_limit_reached`)."
           },
           "503": {
             "content": {
@@ -25438,7 +27030,7 @@
     },
     "/models/playground/experiments/{experiment_id}": {
       "delete": {
-        "description": "Soft-delete a model playground experiment.\n\nRemoves the experiment from list/detail views while preserving audit history.\n\nAuth & scoping:\n- Requires `X-API-Key` header or OAuth access token. The experiment must belong to the caller's account and, when the credential is bound to a user, to that user; otherwise 404.",
+        "description": "Soft-delete a model playground experiment.\n\nRemoves the experiment from list/detail views while preserving audit history.\n\nAuth & scoping:\n- Requires `X-API-Key` header or OAuth access token. The experiment must belong to the caller's account and, when the credential is bound to a user, to that user; otherwise 404.\n- A key bound to a user must belong to an owner or administrator of the account; a member's key is refused with 403 `permission_denied`.",
         "operationId": "delete_experiment_endpoint_api_models_playground_experiments__experiment_id__delete",
         "parameters": [
           {
@@ -25461,6 +27053,9 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "The key's user is not an owner or administrator of the account (`error.code` is `permission_denied`)."
           },
           "422": {
             "content": {
@@ -25565,7 +27160,7 @@
     },
     "/models/playground/experiments/{experiment_id}/cancel": {
       "post": {
-        "description": "Cancel a running or pending model playground experiment.\n\nMarks the experiment as canceled. An experiment that has not started never runs. One that is running starts no further model calls, and records each model it did not call with the error `Canceled`. A model call or evaluation already in progress is not interrupted by the cancel: it continues and is billed, and its result is recorded on the canceled experiment. Canceling may therefore not shorten the run or reduce its cost.\n\nAuth & scoping:\n- Requires `X-API-Key` header or OAuth Bearer token. The experiment must belong to the caller's account and, when the credential is bound to a user, to that user; otherwise 404.",
+        "description": "Cancel a running or pending model playground experiment.\n\nMarks the experiment as canceled. An experiment that has not started never runs. One that is running starts no further model calls, and records each model it did not call with the error `Canceled`. A model call or evaluation already in progress is not interrupted by the cancel: it continues and is billed, and its result is recorded on the canceled experiment. Canceling may therefore not shorten the run or reduce its cost.\n\nAuth & scoping:\n- Requires `X-API-Key` header or OAuth Bearer token. The experiment must belong to the caller's account and, when the credential is bound to a user, to that user; otherwise 404.\n- A key bound to a user must belong to an owner or administrator of the account; a member's key is refused with 403 `permission_denied`.",
         "operationId": "cancel_experiment_endpoint_api_models_playground_experiments__experiment_id__cancel_post",
         "parameters": [
           {
@@ -25595,6 +27190,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "The key's user is not an owner or administrator of the account (`error.code` is `permission_denied`)."
           },
           "422": {
             "content": {
@@ -27813,7 +29411,7 @@
         ]
       },
       "post": {
-        "description": "Upload a small text payload to a content source (no multipart/form-data required).\n\n**Maximum payload size:** 8192 bytes (UTF-8).\n\n**Supported content types:**\n- `application/json`\n- `application/xml`\n- `text/csv`\n- `text/html`\n- `text/markdown`\n- `text/plain`\n- `text/x-markdown`\n- `text/xml`\n\nNotes:\n- A key bound to a user must belong to an owner or administrator of the account; a viewer's key is refused with 403 `permission_denied`. Account-scoped keys carry no user and are unaffected.\n- Use this endpoint for small text payloads; larger files should use `/upload`.\n- `title` is merged into `metadata.title` when not already present.\n\nTracking indexing progress:\n- **Which id you get back depends on `status`, and they are not interchangeable:**\n  - `uploaded` \u2014 a new item. `content_version_id` is set and `source_connection_content_version_id` is `null`. Indexing continues in the background after this call returns.\n  - `duplicate` \u2014 this exact file is already on the source, so nothing was created and nothing is being indexed. `content_version_id` is `null` and `source_connection_content_version_id` is the existing, already-indexed item: pass it straight to `GET /contents/{id}`. There is nothing to poll.\n- For an `uploaded` item, poll `GET /sources/{id}/contents/{content_version_id}` with the returned `content_version_id`, or `GET /sources/{id}/contents?content_version_id=\u2026&content_version_id=\u2026` for a whole batch, to follow each item through to `completed` or `failed`.\n- On those status endpoints `source_connection_content_version_id` stays `null` until the item finishes indexing; that is the id `GET /contents/{id}` takes.\n- An item that reports `held_for_review: true` was blocked by an Enforce governance policy. It is not in the source and its id stays `null` unless a reviewer releases it, so stop polling.",
+        "description": "Upload a small text payload to a content source (no multipart/form-data required).\n\n**Maximum payload size:** 8192 bytes (UTF-8).\n\n**Supported content types:**\n- `application/json`\n- `application/xml`\n- `text/csv`\n- `text/html`\n- `text/markdown`\n- `text/plain`\n- `text/x-markdown`\n- `text/xml`\n\nNotes:\n- A key bound to a user must belong to an owner or administrator of the account; a member's key is refused with 403 `permission_denied`. Account-scoped keys carry no user and are unaffected.\n- Use this endpoint for small text payloads; larger files should use `/upload`.\n- `title` is merged into `metadata.title` when not already present.\n\nTracking indexing progress:\n- **Which id you get back depends on `status`, and they are not interchangeable:**\n  - `uploaded` \u2014 a new item. `content_version_id` is set and `source_connection_content_version_id` is `null`. Indexing continues in the background after this call returns.\n  - `duplicate` \u2014 this exact file is already on the source, so nothing was created and nothing is being indexed. `content_version_id` is `null` and `source_connection_content_version_id` is the existing, already-indexed item: pass it straight to `GET /contents/{id}`. There is nothing to poll.\n- For an `uploaded` item, poll `GET /sources/{id}/contents/{content_version_id}` with the returned `content_version_id`, or `GET /sources/{id}/contents?content_version_id=\u2026&content_version_id=\u2026` for a whole batch, to follow each item through to `completed` or `failed`.\n- On those status endpoints `source_connection_content_version_id` stays `null` until the item finishes indexing; that is the id `GET /contents/{id}` takes.\n- An item that reports `held_for_review: true` was blocked by an Enforce governance policy. It is not in the source and its id stays `null` unless a reviewer releases it, so stop polling.",
         "operationId": "upload_inline_text_to_source_api_sources__source_connection_id__post",
         "parameters": [
           {
@@ -28615,7 +30213,7 @@
         ]
       },
       "post": {
-        "description": "Start an asynchronous export job. Poll GET .../exports/{export_id} until status becomes completed, then use /download to retrieve the file.  On an organization account, a key bound to a user must belong to an owner or administrator; a viewer's key is refused with 403 `permission_denied`. Personal accounts and account-scoped keys are unaffected.",
+        "description": "Start an asynchronous export job. Poll GET .../exports/{export_id} until status becomes completed, then use /download to retrieve the file.  On an organization account, a key bound to a user must belong to an owner or administrator; a member's key is refused with 403 `permission_denied`. Personal accounts and account-scoped keys are unaffected.",
         "operationId": "create_source_export_api_sources__source_connection_id__exports_post",
         "parameters": [
           {
@@ -28774,7 +30372,7 @@
     },
     "/sources/{source_connection_id}/exports/{export_id}": {
       "delete": {
-        "description": "Delete an export job and remove the associated file from S3.  This is a soft-delete: the database record is retained for audit purposes but the backing file is permanently removed.  On an organization account, a key bound to a user must belong to an owner or administrator; a viewer's key is refused with 403 `permission_denied`. Personal accounts and account-scoped keys are unaffected.",
+        "description": "Delete an export job and remove the associated file from S3.  This is a soft-delete: the database record is retained for audit purposes but the backing file is permanently removed.  On an organization account, a key bound to a user must belong to an owner or administrator; a member's key is refused with 403 `permission_denied`. Personal accounts and account-scoped keys are unaffected.",
         "operationId": "delete_source_export_api_sources__source_connection_id__exports__export_id__delete",
         "parameters": [
           {
@@ -28924,7 +30522,7 @@
     },
     "/sources/{source_connection_id}/exports/{export_id}/cancel": {
       "post": {
-        "description": "Cancel a pending or running export.  The background task will stop at the next chunk boundary.  Completed, failed, expired, or already-cancelled exports cannot be cancelled.  On an organization account, a key bound to a user must belong to an owner or administrator; a viewer's key is refused with 403 `permission_denied`. Personal accounts and account-scoped keys are unaffected.",
+        "description": "Cancel a pending or running export.  The background task will stop at the next chunk boundary.  Completed, failed, expired, or already-cancelled exports cannot be cancelled.  On an organization account, a key bound to a user must belong to an owner or administrator; a member's key is refused with 403 `permission_denied`. Personal accounts and account-scoped keys are unaffected.",
         "operationId": "cancel_source_export_api_sources__source_connection_id__exports__export_id__cancel_post",
         "parameters": [
           {
@@ -29081,7 +30679,7 @@
     },
     "/sources/{source_connection_id}/upload": {
       "post": {
-        "description": "Upload a file to a content source.\n\n**Maximum file size:** 209715200 bytes, except `image/svg+xml` at 5242880 bytes (SVG is sanitized before it is stored).\n\n**Supported MIME types:**\n- `application/atom+xml`\n- `application/epub+zip`\n- `application/json`\n- `application/pdf`\n- `application/rss+xml`\n- `application/rtf`\n- `application/vnd.ms-excel`\n- `application/vnd.ms-outlook`\n- `application/vnd.ms-powerpoint`\n- `application/vnd.openxmlformats-officedocument.presentationml.presentation`\n- `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`\n- `application/vnd.openxmlformats-officedocument.wordprocessingml.document`\n- `application/x-ipynb+json`\n- `application/xhtml+xml`\n- `application/xml`\n- `application/zip`\n- `audio/aac`\n- `audio/amr`\n- `audio/flac`\n- `audio/mp4`\n- `audio/mpeg`\n- `audio/ogg`\n- `audio/opus`\n- `audio/wav`\n- `audio/webm`\n- `image/bmp`\n- `image/gif`\n- `image/jpeg`\n- `image/png`\n- `image/svg+xml`\n- `image/tiff`\n- `image/webp`\n- `message/rfc822`\n- `text/calendar`\n- `text/csv`\n- `text/html`\n- `text/javascript`\n- `text/markdown`\n- `text/plain`\n- `text/tab-separated-values`\n- `text/vcard`\n- `text/vtt`\n- `text/x-c`\n- `text/x-c++`\n- `text/x-csharp`\n- `text/x-go`\n- `text/x-ini`\n- `text/x-java`\n- `text/x-log`\n- `text/x-markdown`\n- `text/x-php`\n- `text/x-python`\n- `text/x-ruby`\n- `text/x-rust`\n- `text/x-shellscript`\n- `text/x-sql`\n- `text/x-subrip`\n- `text/x-tex`\n- `text/x-toml`\n- `text/x-typescript`\n- `text/xml`\n- `text/yaml`\n- `video/3gpp`\n- `video/mp2t`\n- `video/mp4`\n- `video/mpeg`\n- `video/quicktime`\n- `video/webm`\n- `video/x-matroska`\n- `video/x-msvideo`\n\nNotes:\n- A key bound to a user must belong to an owner or administrator of the account; a viewer's key is refused with 403 `permission_denied`. Account-scoped keys carry no user and are unaffected.\n- If the uploaded file's content type is `application/octet-stream`, the server attempts to infer the type from the file extension.\n- Use `metadata` to attach an arbitrary JSON object of metadata (for example `metadata={\"author\":\"Ada\",\"category\":\"docs\"}`).\n- `title` is a convenience field and is merged into the metadata as `metadata.title` (it does not override an existing `metadata.title`).\n- For backwards compatibility, you can also pass form fields named `metadata_<key>` (for example `metadata_author=...`). These override keys from `metadata`.\n\nResponse:\n- `status` is `uploaded` for a new upload, or `duplicate` when the same file already exists for this source.\n\nTracking indexing progress:\n- **Which id you get back depends on `status`, and they are not interchangeable:**\n  - `uploaded` \u2014 a new item. `content_version_id` is set and `source_connection_content_version_id` is `null`. Indexing continues in the background after this call returns.\n  - `duplicate` \u2014 this exact file is already on the source, so nothing was created and nothing is being indexed. `content_version_id` is `null` and `source_connection_content_version_id` is the existing, already-indexed item: pass it straight to `GET /contents/{id}`. There is nothing to poll.\n- For an `uploaded` item, poll `GET /sources/{id}/contents/{content_version_id}` with the returned `content_version_id`, or `GET /sources/{id}/contents?content_version_id=\u2026&content_version_id=\u2026` for a whole batch, to follow each item through to `completed` or `failed`.\n- On those status endpoints `source_connection_content_version_id` stays `null` until the item finishes indexing; that is the id `GET /contents/{id}` takes.\n- An item that reports `held_for_review: true` was blocked by an Enforce governance policy. It is not in the source and its id stays `null` unless a reviewer releases it, so stop polling.",
+        "description": "Upload a file to a content source.\n\n**Maximum file size:** 209715200 bytes, except `image/svg+xml` at 5242880 bytes (SVG is sanitized before it is stored).\n\n**Supported MIME types:**\n- `application/atom+xml`\n- `application/epub+zip`\n- `application/json`\n- `application/pdf`\n- `application/rss+xml`\n- `application/rtf`\n- `application/vnd.ms-excel`\n- `application/vnd.ms-outlook`\n- `application/vnd.ms-powerpoint`\n- `application/vnd.openxmlformats-officedocument.presentationml.presentation`\n- `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`\n- `application/vnd.openxmlformats-officedocument.wordprocessingml.document`\n- `application/x-ipynb+json`\n- `application/xhtml+xml`\n- `application/xml`\n- `application/zip`\n- `audio/aac`\n- `audio/amr`\n- `audio/flac`\n- `audio/mp4`\n- `audio/mpeg`\n- `audio/ogg`\n- `audio/opus`\n- `audio/wav`\n- `audio/webm`\n- `image/bmp`\n- `image/gif`\n- `image/jpeg`\n- `image/png`\n- `image/svg+xml`\n- `image/tiff`\n- `image/webp`\n- `message/rfc822`\n- `text/calendar`\n- `text/csv`\n- `text/html`\n- `text/javascript`\n- `text/markdown`\n- `text/plain`\n- `text/tab-separated-values`\n- `text/vcard`\n- `text/vtt`\n- `text/x-c`\n- `text/x-c++`\n- `text/x-csharp`\n- `text/x-go`\n- `text/x-ini`\n- `text/x-java`\n- `text/x-log`\n- `text/x-markdown`\n- `text/x-php`\n- `text/x-python`\n- `text/x-ruby`\n- `text/x-rust`\n- `text/x-shellscript`\n- `text/x-sql`\n- `text/x-subrip`\n- `text/x-tex`\n- `text/x-toml`\n- `text/x-typescript`\n- `text/xml`\n- `text/yaml`\n- `video/3gpp`\n- `video/mp2t`\n- `video/mp4`\n- `video/mpeg`\n- `video/quicktime`\n- `video/webm`\n- `video/x-matroska`\n- `video/x-msvideo`\n\nNotes:\n- A key bound to a user must belong to an owner or administrator of the account; a member's key is refused with 403 `permission_denied`. Account-scoped keys carry no user and are unaffected.\n- If the uploaded file's content type is `application/octet-stream`, the server attempts to infer the type from the file extension.\n- Use `metadata` to attach an arbitrary JSON object of metadata (for example `metadata={\"author\":\"Ada\",\"category\":\"docs\"}`).\n- `title` is a convenience field and is merged into the metadata as `metadata.title` (it does not override an existing `metadata.title`).\n- For backwards compatibility, you can also pass form fields named `metadata_<key>` (for example `metadata_author=...`). These override keys from `metadata`.\n\nResponse:\n- `status` is `uploaded` for a new upload, or `duplicate` when the same file already exists for this source.\n\nTracking indexing progress:\n- **Which id you get back depends on `status`, and they are not interchangeable:**\n  - `uploaded` \u2014 a new item. `content_version_id` is set and `source_connection_content_version_id` is `null`. Indexing continues in the background after this call returns.\n  - `duplicate` \u2014 this exact file is already on the source, so nothing was created and nothing is being indexed. `content_version_id` is `null` and `source_connection_content_version_id` is the existing, already-indexed item: pass it straight to `GET /contents/{id}`. There is nothing to poll.\n- For an `uploaded` item, poll `GET /sources/{id}/contents/{content_version_id}` with the returned `content_version_id`, or `GET /sources/{id}/contents?content_version_id=\u2026&content_version_id=\u2026` for a whole batch, to follow each item through to `completed` or `failed`.\n- On those status endpoints `source_connection_content_version_id` stays `null` until the item finishes indexing; that is the id `GET /contents/{id}` takes.\n- An item that reports `held_for_review: true` was blocked by an Enforce governance policy. It is not in the source and its id stays `null` unless a reviewer releases it, so stop polling.",
         "operationId": "upload_file_to_source_api_sources__source_connection_id__upload_post",
         "parameters": [
           {
@@ -29531,8 +31129,10 @@
       "2026-11-08",
       "2026-11-09",
       "2026-11-14",
-      "2026-11-19"
+      "2026-11-19",
+      "2026-12-04",
+      "2026-12-05"
     ],
-    "latest": "2026-11-19"
+    "latest": "2026-12-05"
   }
 }
