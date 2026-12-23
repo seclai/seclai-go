@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Seclai Go SDK Docs (v1.12.0)</title>
+  <title>Seclai Go SDK Docs (v1.13.0)</title>
   <style>
     :root { color-scheme: light dark; }
     body { max-width: 960px; margin: 0 auto; padding: 24px; font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; }
@@ -15,7 +15,7 @@
 </head>
 <body>
   <h1>Seclai Go SDK</h1>
-  <p class="meta">Version: <code>1.12.0</code></p>
+  <p class="meta">Version: <code>1.13.0</code></p>
   <p class="meta">Generated from <code>go doc</code>.</p>
   <pre><code>
 === github.com/seclai/seclai-go ===
@@ -189,11 +189,17 @@ const (
 	// APIVersion20261119 is the 2026-11-19 API version.
 	APIVersion20261119 = &#34;2026-11-19&#34;
 
+	// APIVersion20261204 is the 2026-12-04 API version.
+	APIVersion20261204 = &#34;2026-12-04&#34;
+
+	// APIVersion20261205 is the 2026-12-05 API version.
+	APIVersion20261205 = &#34;2026-12-05&#34;
+
 	// APIVersionDefault is the baseline applied to an unpinned, header-less caller.
 	APIVersionDefault = APIVersion20260701
 
 	// APIVersionLatest is the newest version known to this SDK release. It may lag the server.
-	APIVersionLatest = APIVersion20261119
+	APIVersionLatest = APIVersion20261205
 )
     Dated API versions known to this release, for use with [Options.APIVersion].
 
@@ -276,6 +282,8 @@ var KnownAPIVersions = []string{
 	APIVersion20261109,
 	APIVersion20261114,
 	APIVersion20261119,
+	APIVersion20261204,
+	APIVersion20261205,
 }
     KnownAPIVersions lists every version this release was built against,
     oldest first.
@@ -497,6 +505,29 @@ type AgentTraceSearchResponse = generated.AgentTraceSearchResponse
 type AgentUsingCloudDriveResponse = generated.AgentUsingCloudDriveResponseModel
     AgentUsingCloudDriveResponse is an agent that uses a cloud-drive connection.
 
+type AgentVersionLedgerEntryResponse = generated.AgentVersionLedgerEntryResponse
+    AgentVersionLedgerEntryResponse is one move of the live version or of a tag.
+
+type AgentVersionLedgerResponse = generated.AgentVersionLedgerResponse
+    AgentVersionLedgerResponse is a page of an agent&#39;s version history:
+    the moves of its live version and of its version tags, newest first.
+
+type AgentVersionListResponse = generated.AgentVersionListResponse
+    AgentVersionListResponse is a page of an agent&#39;s versions, newest first.
+
+type AgentVersionPromoteResponse = generated.AgentVersionPromoteResponse
+    AgentVersionPromoteResponse is the result of Client.PromoteAgentVersion.
+
+type AgentVersionPromotionResponse = generated.AgentVersionPromotionResponse
+    AgentVersionPromotionResponse is how a version went live.
+
+type AgentVersionResponse = generated.AgentVersionResponse
+    AgentVersionResponse is one saved version of an agent.
+
+type AgentVersionTagResponse = generated.AgentVersionTagResponse
+    AgentVersionTagResponse is the result of Client.SetAgentVersionTag and
+    Client.RemoveAgentVersionTag.
+
 type AiAssistantAcceptRequest = generated.RoutersApiSolutionsAiAssistantAcceptRequest
     AiAssistantAcceptRequest is the request body for accepting an AI assistant
     plan.
@@ -677,6 +708,9 @@ func (c *Client) CancelAgentRun(ctx context.Context, runID string) (*AgentRunRes
     .../cancel route, and no operation that deletes a run. Rejected when the run
     has already ended (completed, failed or cancelled).
 
+    A key bound to an organization member who is not an owner or administrator
+    cancels only runs that user started; any other is refused with a 403.
+
 func (c *Client) CancelExperiment(ctx context.Context, experimentID string) (json.RawMessage, error)
     CancelExperiment cancels a running model playground experiment.
 
@@ -757,6 +791,10 @@ func (c *Client) CreateEvaluationResult(ctx context.Context, criteriaID string, 
 
 func (c *Client) CreateExperiment(ctx context.Context, body PlaygroundCreateRequest) (json.RawMessage, error)
     CreateExperiment creates a model playground experiment.
+
+    The API answers 429 with error code experiment_limit_reached while 10
+    experiments (3 on a trial) are pending or running across the account and the
+    organizations it pays for.
 
 func (c *Client) CreateKnowledgeBase(ctx context.Context, body CreateKnowledgeBaseBody) (*KnowledgeBaseResponse, error)
     CreateKnowledgeBase creates a new knowledge base.
@@ -1015,8 +1053,16 @@ func (c *Client) GetAgentCallers(ctx context.Context, agentID string) ([]AgentCa
     step. They must be disabled before this agent can be paused.
 
 func (c *Client) GetAgentDefinition(ctx context.Context, agentID string) (*AgentDefinitionResponse, error)
-    GetAgentDefinition retrieves the definition (step configuration) for an
-    agent.
+    GetAgentDefinition retrieves the latest definition (step configuration)
+    of an agent. Pass its LatestChangeId as ExpectedChangeId to
+    Client.UpdateAgentDefinition.
+
+    Use Client.GetAgentDefinitionWithOptions to read another version.
+
+func (c *Client) GetAgentDefinitionWithOptions(ctx context.Context, agentID string, opts GetAgentDefinitionOptions) (*AgentDefinitionResponse, error)
+    GetAgentDefinitionWithOptions retrieves the definition of one version
+    of an agent. ChangeId is the version returned; an update is based on
+    LatestChangeId.
 
 func (c *Client) GetAgentInputUploadStatus(ctx context.Context, agentID, uploadID string) (*UploadAgentInputApiResponse, error)
     GetAgentInputUploadStatus checks the status of an input upload. From API
@@ -1192,7 +1238,7 @@ func (c *Client) ListAgentEvaluationResults(ctx context.Context, agentID string,
 
 func (c *Client) ListAgentEvaluationResultsWithOptions(ctx context.Context, agentID string, opts ListAgentEvaluationResultsOptions) (*EvaluationResultWithCriteriaListResponse, error)
     ListAgentEvaluationResultsWithOptions lists an agent&#39;s evaluation results,
-    filtered by status, step, flag and time range.
+    filtered by status, step, flag, time range and agent version.
 
 func (c *Client) ListAgentExamples(ctx context.Context, opts ListAgentExamplesOptions) (*AgentExampleListResponse, error)
     ListAgentExamples lists the agent gallery: example agents to start from,
@@ -1202,6 +1248,22 @@ func (c *Client) ListAgentExamples(ctx context.Context, opts ListAgentExamplesOp
 
 func (c *Client) ListAgentRuns(ctx context.Context, agentID string, opts ListAgentRunsOptions) (*AgentRunListResponse, error)
     ListAgentRuns lists runs for an agent.
+
+func (c *Client) ListAgentVersionHistory(ctx context.Context, agentID string, opts ListOptions) (*AgentVersionLedgerResponse, error)
+    ListAgentVersionHistory lists the recorded moves of an agent&#39;s live version
+    and of its version tags, newest first. An entry with a nil Tag is a move of
+    the live version.
+
+    Requires a plan with agent versioning; the API answers 403 without one.
+
+func (c *Client) ListAgentVersions(ctx context.Context, agentID string, opts ListOptions) (*AgentVersionListResponse, error)
+    ListAgentVersions lists an agent&#39;s versions, newest first, saying which is
+    live (runs when no version is named) and which is latest (what an update is
+    based on). A version holds the workflow, the trigger settings a run reads
+    and the model upgrade and rollback settings; a change to one of those saves
+    one.
+
+    Requires a plan with agent versioning; the API answers 403 without one.
 
 func (c *Client) ListAgents(ctx context.Context, opts ListOptions) (*AgentListResponse, error)
     ListAgents lists agents.
@@ -1312,7 +1374,7 @@ func (c *Client) ListEvaluationResults(ctx context.Context, criteriaID string, o
 
 func (c *Client) ListEvaluationResultsWithOptions(ctx context.Context, criteriaID string, opts ListEvaluationResultsOptions) (*EvaluationResultListResponse, error)
     ListEvaluationResultsWithOptions lists evaluation results for criteria,
-    filtered by status, flag and time range.
+    filtered by status, flag, time range and agent version.
 
 func (c *Client) ListEvaluationRuns(ctx context.Context, agentID string, opts ListOptions) (*EvaluationRunSummaryListResponse, error)
     ListEvaluationRuns lists evaluation run summaries for an agent.
@@ -1321,7 +1383,7 @@ func (c *Client) ListEvaluationRuns(ctx context.Context, agentID string, opts Li
 
 func (c *Client) ListEvaluationRunsWithOptions(ctx context.Context, agentID string, opts ListEvaluationRunsOptions) (*EvaluationRunSummaryListResponse, error)
     ListEvaluationRunsWithOptions lists an agent&#39;s evaluation run summaries,
-    filtered by status, step and time range.
+    filtered by status, step, time range and agent version.
 
 func (c *Client) ListExperiments(ctx context.Context, opts ListExperimentsOptions) (json.RawMessage, error)
     ListExperiments lists model playground experiments.
@@ -1412,6 +1474,12 @@ func (c *Client) ListSourceExports(ctx context.Context, sourceID string, opts Li
 func (c *Client) ListSources(ctx context.Context, opts ListSourcesOptions) (*SourceListResponse, error)
     ListSources lists sources.
 
+func (c *Client) ListVersionTagNames(ctx context.Context, opts ListOptions) (*VersionTagNameListResponse, error)
+    ListVersionTagNames lists the distinct version tag names used on the
+    account&#39;s agents, by name. &#34;live&#34; and &#34;latest&#34; are not listed.
+
+    Requires a plan with agent versioning; the API answers 403 without one.
+
 func (c *Client) MarkAgentAiSuggestion(ctx context.Context, agentID, conversationID string, body MarkAiSuggestionRequest) error
     MarkAgentAiSuggestion marks an AI assistant suggestion as accepted/rejected.
 
@@ -1441,8 +1509,25 @@ func (c *Client) PreviewImportAgent(ctx context.Context, body AgentImportPreview
     body is on APIValidationError.ResponseText (decode with json.Unmarshal into
     AgentDefinitionImportErrorResponse).
 
+func (c *Client) PromoteAgentVersion(ctx context.Context, agentID, versionID string) (*AgentVersionPromoteResponse, error)
+    PromoteAgentVersion makes a version live, so every run that names no version
+    runs it. Runs already in flight keep theirs. versionID is a version ID,
+    not a tag.
+
+    A promotion is not refused for what the version references: Warnings lists
+    what it leaves uncovered or broken. Requires a plan with agent versioning;
+    the API answers 403 without one.
+
 func (c *Client) RemoveAgentEmailOptOut(ctx context.Context, optoutID string) error
     RemoveAgentEmailOptOut revokes an opt-out, opting the recipient back in.
+
+func (c *Client) RemoveAgentVersionTag(ctx context.Context, agentID, tag string) (*AgentVersionTagResponse, error)
+    RemoveAgentVersionTag removes a version tag from an agent. A run naming
+    the tag is then refused as not found; Warnings lists the agents whose
+    call_agent steps name it. A blank tag, &#34;.&#34; or &#34;..&#34; is refused with a
+    *ConfigurationError before anything is sent.
+
+    Requires a plan with agent versioning; the API answers 403 without one.
 
 func (c *Client) RemoveEmailDomain(ctx context.Context, domainID string) (*RemoveEmailDomainResponse, error)
     RemoveEmailDomain removes a domain and tears down its SES identity and DNS.
@@ -1458,6 +1543,9 @@ func (c *Client) ResumeInboundEmail(ctx context.Context) (*ResumeInboundResponse
 
 func (c *Client) RunAgent(ctx context.Context, agentID string, body AgentRunRequest) (*AgentRunResponse, error)
     RunAgent runs an agent.
+
+    It runs the live version unless body.VersionId names another: a version ID,
+    a version tag or &#34;latest&#34;, which require a plan with agent versioning.
 
 func (c *Client) RunAgentAndPoll(ctx context.Context, agentID string, body AgentRunRequest, opts *RunAgentAndPollOptions) (*AgentRunResponse, error)
     RunAgentAndPoll runs an agent and polls until it reaches a terminal status
@@ -1583,6 +1671,22 @@ func (c *Client) SetAcceptedAttachments(ctx context.Context, agentID, triggerID 
     The API answers 400 when the agent references an attachment the new
     declaration leaves out.
 
+    The change is saved as a new version. AutoPromote pointing to false saves
+    it without making it live, and requires ExpectedChangeId, the agent&#39;s latest
+    version, and a plan with agent versioning.
+
+func (c *Client) SetAgentVersionTag(ctx context.Context, agentID, tag, versionID string) (*AgentVersionTagResponse, error)
+    SetAgentVersionTag puts a tag on a version, moving it there when another
+    version of the agent has it. Callers that run by the tag then run this
+    version; the live version does not move. versionID is a version ID, not a
+    tag.
+
+    A tag is 1 to 64 letters, digits, &#34;.&#34;, &#34;_&#34; and &#34;-&#34;, starting with a letter
+    or digit, and is stored lowercase. &#34;live&#34;, &#34;latest&#34; and version IDs are not
+    tags; the API answers 422 for an invalid name. A blank tag, &#34;.&#34; or &#34;..&#34; is
+    refused with a *ConfigurationError before anything is sent. Requires a plan
+    with agent versioning; the API answers 403 without one.
+
 func (c *Client) SetAutoBlockMode(ctx context.Context, body SetAutoBlockModeRequest) (*BlockedEmailSenderListResponse, error)
     SetAutoBlockMode sets whether a governance BLOCK on an authenticated
     inbound sender auto-adds them to the blocklist. Mode is disabled, input,
@@ -1609,6 +1713,10 @@ func (c *Client) SetMetadataKeys(ctx context.Context, agentID, triggerID string,
     declares. Warnings on the response lists agents whose call_agent mapping no
     longer fits the new declaration.
 
+    The change is saved as a new version. AutoPromote pointing to false saves
+    it without making it live, and requires ExpectedChangeId, the agent&#39;s latest
+    version, and a plan with agent versioning.
+
 func (c *Client) SetPrimaryEmailDomain(ctx context.Context, domainID string) (*EmailDomainResponse, error)
     SetPrimaryEmailDomain promotes a verified domain to the account&#39;s primary
     domain, so agent email sends from and receives on it instead of the shared
@@ -1623,6 +1731,13 @@ func (c *Client) SetSlackTriggerConfig(ctx context.Context, agentID string, trig
     non-nil pointer to an empty slice; the API treats an empty list and null
     the same. A nil MaxTurns cannot be sent, so remove the turn limit with
     ClearSlackTriggerMaxTurns.
+
+    A change to Form, Visibility, IncludeInvokerEmail or
+    NotifyFailureAfterAnswer saves a new version. For those, AutoPromote
+    pointing to false saves it without making it live, and requires
+    ExpectedChangeId, the agent&#39;s latest version, and a plan with agent
+    versioning. The other settings are not versioned: they take effect at once
+    whatever AutoPromote is.
 
 func (c *Client) StartSourceEmbeddingMigration(ctx context.Context, sourceID string, body StartSourceEmbeddingMigrationRequest) (*SourceEmbeddingMigrationResponse, error)
     StartSourceEmbeddingMigration starts an embedding migration for a source.
@@ -1674,8 +1789,21 @@ func (c *Client) UpdateAPIVersion(ctx context.Context, version *string) (*ApiVer
 func (c *Client) UpdateAgent(ctx context.Context, agentID string, body UpdateAgentRequest) (*AgentSummaryResponse, error)
     UpdateAgent updates an agent.
 
+    A change to the workflow (AgentDefinition) or to the PromptModelAuto
+    settings saves a new version. For those, AutoPromote pointing to false
+    saves it without making it live, and requires ExpectedChangeId, the agent&#39;s
+    latest version, and a plan with agent versioning. The name, description,
+    run limits and evaluation settings are not versioned: they take effect at
+    once whatever AutoPromote is.
+
 func (c *Client) UpdateAgentDefinition(ctx context.Context, agentID string, body UpdateAgentDefinitionRequest) (*AgentDefinitionResponse, error)
-    UpdateAgentDefinition updates the definition for an agent.
+    UpdateAgentDefinition saves a new version of an agent&#39;s definition.
+
+    Set ExpectedChangeId to the LatestChangeId of the last
+    Client.GetAgentDefinition; the API answers 409 when a newer version was
+    saved since, including one that changed only a trigger&#39;s settings. The saved
+    version becomes live unless AutoPromote points to false, which requires a
+    plan with agent versioning.
 
 func (c *Client) UpdateAlertConfig(ctx context.Context, configID string, body UpdateAlertConfigRequest) (json.RawMessage, error)
     UpdateAlertConfig updates an alert configuration.
@@ -2128,6 +2256,15 @@ type GenerationTierListResponse = generated.GenerationTierListResponse
 type GenerationTierResponse = generated.GenerationTierResponse
     GenerationTierResponse is one media-generation tier.
 
+type GetAgentDefinitionOptions struct {
+	// VersionID is the version to read: a version ID, a version tag, &#34;live&#34; or
+	// &#34;latest&#34;. Empty reads the latest. Anything but &#34;live&#34; requires a plan with
+	// agent versioning.
+	VersionID string
+}
+    GetAgentDefinitionOptions controls query parameters for
+    Client.GetAgentDefinitionWithOptions.
+
 type GetAgentRunOptions struct {
 	// IncludeStepOutputs requests per-step details to be included in the response.
 	IncludeStepOutputs bool
@@ -2269,6 +2406,9 @@ type ListAgentEvaluationResultsOptions struct {
 	TimeFrom string
 	// TimeTo keeps results up to this time (ISO 8601).
 	TimeTo string
+	// VersionID keeps only results of runs that started on this agent version: a
+	// version ID, not a tag.
+	VersionID string
 }
     ListAgentEvaluationResultsOptions controls query parameters for
     Client.ListAgentEvaluationResultsWithOptions.
@@ -2294,6 +2434,9 @@ type ListAgentRunsOptions struct {
 	Limit int
 	// Status filters runs by status (e.g. &#34;completed&#34;, &#34;failed&#34;, &#34;processing&#34;).
 	Status string
+	// VersionID keeps only runs that started on this agent version: a
+	// version ID, not a tag.
+	VersionID string
 }
     ListAgentRunsOptions controls optional query parameters for ListAgentRuns.
 
@@ -2323,6 +2466,11 @@ type ListAlertsOptions struct {
 	TimeFrom string
 	// TimeTo keeps alerts up to this time (ISO 8601 date-time).
 	TimeTo string
+	// VersionID keeps only alerts about one run that started on this agent
+	// version, and consecutive-failure, error-rate and run-burst alerts that
+	// count only its runs. Some of the latter were not emailed and are left out
+	// of the unfiltered list. It is a version ID, not a tag.
+	VersionID string
 }
     ListAlertsOptions controls optional query parameters for ListAlerts.
 
@@ -2352,6 +2500,9 @@ type ListEvaluationResultsOptions struct {
 	TimeFrom string
 	// TimeTo keeps results up to this time (ISO 8601).
 	TimeTo string
+	// VersionID keeps only results of runs that started on this agent version: a
+	// version ID, not a tag.
+	VersionID string
 }
     ListEvaluationResultsOptions controls query parameters for
     Client.ListEvaluationResultsWithOptions.
@@ -2366,6 +2517,9 @@ type ListEvaluationRunsOptions struct {
 	TimeFrom string
 	// TimeTo keeps runs up to this time (ISO 8601).
 	TimeTo string
+	// VersionID keeps only runs that started on this agent version: a
+	// version ID, not a tag.
+	VersionID string
 }
     ListEvaluationRunsOptions controls query parameters for
     Client.ListEvaluationRunsWithOptions.
@@ -2631,7 +2785,9 @@ type NonManualEvaluationSummaryOptions struct {
 
     The period is StartDate through EndDate, or StartDate through today when
     EndDate is empty; Days applies only when StartDate is empty. An EndDate
-    without a StartDate is ignored.
+    without a StartDate is ignored. From API version 2026-12-04, a StartDate
+    after EndDate, or after today (UTC) when EndDate is empty, is refused with a
+    400; earlier versions return an all-zero summary.
 
 type NonManualEvaluationSummaryResponse = generated.SchemasV1AgentEvaluationsNonManualEvaluationSummaryResponse
     NonManualEvaluationSummaryResponse is a summary of non-manual (automated)
@@ -2797,6 +2953,11 @@ type RunAgentAndPollOptions struct {
 	ReturnOnResult bool
 }
     RunAgentAndPollOptions controls polling behavior.
+
+type RunSettingsResponse = generated.RunSettingsResponse
+    RunSettingsResponse is the settings an agent version runs with, such as
+    its trigger input, metadata and accepted attachments (the RunSettings of an
+    AgentDefinitionResponse).
 
 type RunStreamingAgentAndWaitOptions struct {
 	// ReturnOnResult returns the run from the `event: result` message, sent
@@ -3163,7 +3324,9 @@ type UnreadCountResponse = generated.UnreadCountResponse
 
 type UpdateAgentDefinitionRequest = generated.UpdateAgentDefinitionRequest
     UpdateAgentDefinitionRequest is the request body for updating an agent
-    definition.
+    definition. Set ExpectedChangeId to the LatestChangeId of the last
+    Client.GetAgentDefinition. A nil AutoPromote is not sent, and the saved
+    version becomes live.
 
 type UpdateAgentRequest = generated.RoutersApiAgentsUpdateAgentRequest
     UpdateAgentRequest is the request body for updating an agent.
@@ -3216,6 +3379,13 @@ type UploadFileRequest struct {
 type ValidationError = generated.ValidationError
     ValidationError is an individual validation error entry within an
     HTTPValidationError.
+
+type VersionTagNameListResponse = generated.VersionTagNameListResponse
+    VersionTagNameListResponse is a page of the version tag names the account
+    uses.
+
+type VersionTagNameResponse = generated.VersionTagNameResponse
+    VersionTagNameResponse is one version tag name.
 
 
 === github.com/seclai/seclai-go/cmd/docsgen ===
@@ -3906,6 +4076,14 @@ func NewListAgentRunsApiAgentsAgentIdRunsGetRequest(server string, agentId strin
     NewListAgentRunsApiAgentsAgentIdRunsGetRequest generates requests for
     ListAgentRunsApiAgentsAgentIdRunsGet
 
+func NewListAgentVersionHistoryApiAgentsAgentIdVersionHistoryGetRequest(server string, agentId openapi_types.UUID, params *ListAgentVersionHistoryApiAgentsAgentIdVersionHistoryGetParams) (*http.Request, error)
+    NewListAgentVersionHistoryApiAgentsAgentIdVersionHistoryGetRequest generates
+    requests for ListAgentVersionHistoryApiAgentsAgentIdVersionHistoryGet
+
+func NewListAgentVersionsApiAgentsAgentIdVersionsGetRequest(server string, agentId openapi_types.UUID, params *ListAgentVersionsApiAgentsAgentIdVersionsGetParams) (*http.Request, error)
+    NewListAgentVersionsApiAgentsAgentIdVersionsGetRequest generates requests
+    for ListAgentVersionsApiAgentsAgentIdVersionsGet
+
 func NewListAgentsApiAgentsGetRequest(server string, params *ListAgentsApiAgentsGetParams) (*http.Request, error)
     NewListAgentsApiAgentsGetRequest generates requests for
     ListAgentsApiAgentsGet
@@ -4052,6 +4230,10 @@ func NewListTemplatesApiMemoryBanksTemplatesGetRequest(server string, params *Li
     NewListTemplatesApiMemoryBanksTemplatesGetRequest generates requests for
     ListTemplatesApiMemoryBanksTemplatesGet
 
+func NewListVersionTagNamesApiAgentsVersionTagsGetRequest(server string, params *ListVersionTagNamesApiAgentsVersionTagsGetParams) (*http.Request, error)
+    NewListVersionTagNamesApiAgentsVersionTagsGetRequest generates requests for
+    ListVersionTagNamesApiAgentsVersionTagsGet
+
 func NewMarkAiSuggestionApiAgentsAgentIdAiAssistantConversationIdPatchRequest(server string, agentId string, conversationId string, params *MarkAiSuggestionApiAgentsAgentIdAiAssistantConversationIdPatchParams, body MarkAiSuggestionApiAgentsAgentIdAiAssistantConversationIdPatchJSONRequestBody) (*http.Request, error)
     NewMarkAiSuggestionApiAgentsAgentIdAiAssistantConversationIdPatchRequest
     calls the generic
@@ -4121,10 +4303,30 @@ func NewPreviewImportAgentApiAgentsPreviewImportPostRequestWithBody(server strin
     requests for PreviewImportAgentApiAgentsPreviewImportPost with any type of
     body
 
+func NewPromoteAgentVersionApiAgentsAgentIdVersionsVersionIdPromotePostRequest(server string, agentId openapi_types.UUID, versionId openapi_types.UUID, params *PromoteAgentVersionApiAgentsAgentIdVersionsVersionIdPromotePostParams) (*http.Request, error)
+    NewPromoteAgentVersionApiAgentsAgentIdVersionsVersionIdPromotePostRequest
+    generates requests for
+    PromoteAgentVersionApiAgentsAgentIdVersionsVersionIdPromotePost
+
+func NewPutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutRequest(server string, agentId openapi_types.UUID, tag string, params *PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutParams, body PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutJSONRequestBody) (*http.Request, error)
+    NewPutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutRequest calls the
+    generic PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPut builder with
+    application/json body
+
+func NewPutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutRequestWithBody(server string, agentId openapi_types.UUID, tag string, params *PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutParams, contentType string, body io.Reader) (*http.Request, error)
+    NewPutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutRequestWithBody
+    generates requests for PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPut
+    with any type of body
+
 func NewRemoveAgentEmailOptoutApiApiAgentsAgentEmailOptoutsOptoutIdDeleteRequest(server string, optoutId string, params *RemoveAgentEmailOptoutApiApiAgentsAgentEmailOptoutsOptoutIdDeleteParams) (*http.Request, error)
     NewRemoveAgentEmailOptoutApiApiAgentsAgentEmailOptoutsOptoutIdDeleteRequest
     generates requests for
     RemoveAgentEmailOptoutApiApiAgentsAgentEmailOptoutsOptoutIdDelete
+
+func NewRemoveAgentVersionTagApiAgentsAgentIdVersionTagsTagDeleteRequest(server string, agentId openapi_types.UUID, tag string, params *RemoveAgentVersionTagApiAgentsAgentIdVersionTagsTagDeleteParams) (*http.Request, error)
+    NewRemoveAgentVersionTagApiAgentsAgentIdVersionTagsTagDeleteRequest
+    generates requests for
+    RemoveAgentVersionTagApiAgentsAgentIdVersionTagsTagDelete
 
 func NewRemoveEmailDomainApiApiEmailDomainsDomainIdDeleteRequest(server string, domainId openapi_types.UUID, params *RemoveEmailDomainApiApiEmailDomainsDomainIdDeleteParams) (*http.Request, error)
     NewRemoveEmailDomainApiApiEmailDomainsDomainIdDeleteRequest generates
@@ -4509,7 +4711,16 @@ type AcceptedAttachmentSlot struct {
 type AcceptedAttachmentsResponse struct {
 	AcceptedAttachments []AcceptedAttachmentSlot `json:&#34;accepted_attachments&#34;`
 	AgentId             openapi_types.UUID       `json:&#34;agent_id&#34;`
-	TriggerId           openapi_types.UUID       `json:&#34;trigger_id&#34;`
+
+	// ChangeId The version this request saved; null when it saved none.
+	ChangeId *openapi_types.UUID `json:&#34;change_id&#34;`
+
+	// LiveChangeId The live version after this request.
+	LiveChangeId *openapi_types.UUID `json:&#34;live_change_id&#34;`
+	TriggerId    openapi_types.UUID  `json:&#34;trigger_id&#34;`
+
+	// VersionWarnings Set when the save turned the latest version into an older one.
+	VersionWarnings *[]string `json:&#34;version_warnings,omitempty&#34;`
 }
     AcceptedAttachmentsResponse defines model for AcceptedAttachmentsResponse.
 
@@ -4672,11 +4883,18 @@ type AgentDefinitionImportErrorResponse struct {
     Mirrors `AgentDefinitionImportError.to_response_dict`.
 
 type AgentDefinitionResponse struct {
-	// ChangeId Current change ID (use as expected_change_id when updating).
+	// ChangeId The version returned. Pass latest_change_id as expected_change_id when updating; without version_id the two are the same.
 	ChangeId string `json:&#34;change_id&#34;`
 
 	// Definition The agent definition containing name, description, tags, and step workflow tree. Step types include prompt_call, retrieval, regex_replace, evaluate_step, extract_data, extract_content, add_chat_turn, load_chat_history, add_memory, search_memory, load_memory, send_email, webhook_call, call_agent, write_metadata, write_content_attachment, load_content_attachment, load_content, text, for_each, if_else, switch, parallel, and others.
 	Definition map[string]interface{} `json:&#34;definition&#34;`
+
+	// LatestChangeId The newest version: the one an update is based on.
+	LatestChangeId *string `json:&#34;latest_change_id&#34;`
+
+	// LiveChangeId The version that runs when a caller names none.
+	LiveChangeId *string              `json:&#34;live_change_id&#34;`
+	RunSettings  *RunSettingsResponse `json:&#34;run_settings,omitempty&#34;`
 
 	// SchemaVersion Agent schema version.
 	SchemaVersion string `json:&#34;schema_version&#34;`
@@ -4815,6 +5033,9 @@ type AgentRunRequest struct {
 
 	// ReplayOfRunId Re-run this agent reusing a prior run&#39;s uploaded input files. The files are re-resolved server-side from the source run (which must belong to this account and agent) — you do not re-upload them. Combine with ``input`` to change the text while keeping the files. A fresh upload batch (``input_upload_id(s)``) takes precedence and disables replay. Binaries swept by retention fall back to their extracted text. Files the trigger&#39;s ``accepted_attachments`` no longer accepts are left out.
 	ReplayOfRunId *openapi_types.UUID `json:&#34;replay_of_run_id,omitempty&#34;`
+
+	// VersionId A version of this agent to run instead of the live one: a version ID, a version tag (runs the version the tag is on when the run starts), `latest`, or `live` (the same as omitting it). Anything but `live` requires a plan with agent versioning.
+	VersionId *string `json:&#34;version_id,omitempty&#34;`
 }
     AgentRunRequest defines model for AgentRunRequest.
 
@@ -4828,7 +5049,7 @@ type AgentRunResponse struct {
 	// BlockedPolicies Governance policies that produced at least one BLOCK verdict during this run.  Deduplicated by policy id.
 	BlockedPolicies *[]RoutersApiAgentsGovernancePolicyRefResponse `json:&#34;blocked_policies,omitempty&#34;`
 
-	// Credits Credits consumed by the agent run, if applicable. Can still rise briefly after the run ends, while governance screening finishes.
+	// Credits Credits charged for the agent run, if applicable, less what was returned for an attempt the platform&#39;s fault ended. Can still change briefly after the run ends, while governance screening finishes and platform-ended attempts are returned.
 	Credits *float32 `json:&#34;credits&#34;`
 
 	// ErrorCount Number of errors encountered during the run.
@@ -4877,6 +5098,18 @@ type AgentRunResponse struct {
 	// TracePurgedAt When this run&#39;s trace content was deleted under the account&#39;s agent-trace retention window.  Non-null means `input`, `output` and every step&#39;s and tool call&#39;s I/O are null **by design** and will never be available again — the run aged out, it did not fail.  A tool call&#39;s `error` may be null as well, so a failed tool call can report its status without a message.  Branch on this rather than on a null `output`: a run that genuinely produced nothing looks identical.  Status, timing and credits remain accurate.
 	TracePurgedAt *time.Time `json:&#34;trace_purged_at&#34;`
 
+	// VersionId The agent version this run used.
+	VersionId *string `json:&#34;version_id&#34;`
+
+	// VersionNamed Whether the caller named the version (`version_id` on the run, other than `live`).
+	VersionNamed *bool `json:&#34;version_named,omitempty&#34;`
+
+	// VersionTag The version tag, or `latest`, the run was started by; null when it named a version ID, `live` or nothing.
+	VersionTag *string `json:&#34;version_tag&#34;`
+
+	// VersionWasLive Whether the version was live when the run started.
+	VersionWasLive *bool `json:&#34;version_was_live&#34;`
+
 	// WaitMs Sum over the run&#39;s standard-mode wait steps of each one&#39;s wait, in milliseconds.  Waits that overlap are each counted in full.  Priority waits block inline and are not counted here.
 	WaitMs *int `json:&#34;wait_ms&#34;`
 }
@@ -4889,7 +5122,7 @@ type AgentRunStepResponse struct {
 	// Attachments Files in this step&#39;s output, in order. Empty for steps that produced none, for steps run before files were listed here, and once the run&#39;s trace is purged.
 	Attachments *[]AgentRunFileResponse `json:&#34;attachments,omitempty&#34;`
 
-	// CreditsUsed Credits consumed by this step across every attempt it made. Some charges made outside any step, such as governance screening of the run&#39;s input, count toward the run&#39;s total but no step&#39;s. The timestamps above and the tool calls below describe the latest attempt only.
+	// CreditsUsed Credits charged for this step across every attempt it made, less what was returned for an attempt the platform&#39;s fault ended. Some charges made outside any step, such as governance screening of the run&#39;s input, count toward the run&#39;s total but no step&#39;s. The timestamps above and the tool calls below describe the latest attempt only.
 	CreditsUsed float32 `json:&#34;credits_used&#34;`
 
 	// Decision The arm an `if_else` or `switch` step took: `then` or `else`, or the case name or `else`. Null for other step types, until the step has decided, and when a `switch` took no arm.
@@ -4946,11 +5179,14 @@ type AgentRunStreamRequest struct {
 
 	// ReplayOfRunId Re-run reusing a prior run&#39;s uploaded input files (re-resolved server-side from the source run, which must belong to this account and agent). A fresh upload batch takes precedence. Files the trigger&#39;s ``accepted_attachments`` no longer accepts are left out.
 	ReplayOfRunId *openapi_types.UUID `json:&#34;replay_of_run_id,omitempty&#34;`
+
+	// VersionId A version of this agent to run instead of the live one: a version ID, a version tag (runs the version the tag is on when the run starts), `latest`, or `live` (the same as omitting it). Anything but `live` requires a plan with agent versioning.
+	VersionId *string `json:&#34;version_id,omitempty&#34;`
 }
     AgentRunStreamRequest defines model for AgentRunStreamRequest.
 
 type AgentRunToolCallResponse struct {
-	// CreditsUsed Credits consumed by this tool call (0 for tools that don&#39;t bill).
+	// CreditsUsed Credits charged for this tool call (0 for tools that don&#39;t bill), less what was returned because the platform&#39;s fault ended its attempt.
 	CreditsUsed *float32 `json:&#34;credits_used,omitempty&#34;`
 
 	// DurationSeconds Duration of the tool call in seconds.
@@ -4990,6 +5226,9 @@ type AgentRunToolCallResponse struct {
     step.
 
 type AgentSummaryResponse struct {
+	// ChangeId On an update: the version it saved, if any.
+	ChangeId *openapi_types.UUID `json:&#34;change_id&#34;`
+
 	// CreatedAt ISO 8601 creation timestamp.
 	CreatedAt string `json:&#34;created_at&#34;`
 
@@ -5019,6 +5258,9 @@ type AgentSummaryResponse struct {
 
 	// ImportWarnings One entry per item dropped or substituted during import. Present only on endpoints that accept agent_definition; null on non-import calls; [] when the import had no skips.
 	ImportWarnings *[]ImportSkipResponse `json:&#34;import_warnings&#34;`
+
+	// LiveChangeId On an update: the live version after it.
+	LiveChangeId *openapi_types.UUID `json:&#34;live_change_id&#34;`
 
 	// MaxCreditsPerPeriod Credit limit per billing period; null when none.
 	MaxCreditsPerPeriod *float32 `json:&#34;max_credits_per_period&#34;`
@@ -5067,6 +5309,9 @@ type AgentSummaryResponse struct {
 
 	// UpdatedAt ISO 8601 last-updated timestamp.
 	UpdatedAt string `json:&#34;updated_at&#34;`
+
+	// VersionWarnings On an update: set when the save turned the latest version into an older one.
+	VersionWarnings *[]string `json:&#34;version_warnings&#34;`
 }
     AgentSummaryResponse defines model for AgentSummaryResponse.
 
@@ -5127,6 +5372,147 @@ type AgentUsingCloudDriveResponseModel struct {
 }
     AgentUsingCloudDriveResponseModel defines model for
     AgentUsingCloudDriveResponseModel.
+
+type AgentVersionLedgerEntryResponse struct {
+	// ApiKeyId The API key that moved it, if any.
+	ApiKeyId *string `json:&#34;api_key_id&#34;`
+
+	// FromVersionId The version it moved from; null when a tag was put on.
+	FromVersionId *string `json:&#34;from_version_id&#34;`
+
+	// Id Record ID.
+	Id string `json:&#34;id&#34;`
+
+	// MovedAt When it moved.
+	MovedAt time.Time `json:&#34;moved_at&#34;`
+
+	// Source What moved it: `user` (a person or API key), or for live also `auto_promote`, `auto_rollback` or `entitlement_loss`.
+	Source string `json:&#34;source&#34;`
+
+	// Tag The tag that moved; null when live moved (a promotion).
+	Tag *string `json:&#34;tag&#34;`
+
+	// ToVersionId The version it moved to; null when a tag was removed.
+	ToVersionId *string `json:&#34;to_version_id&#34;`
+
+	// UserId The person who moved it, if any.
+	UserId *string `json:&#34;user_id&#34;`
+
+	// UserName That person&#39;s name, or their email when they have no name; null when no person moved it or they are no longer in the agent&#39;s account.
+	UserName *string `json:&#34;user_name&#34;`
+
+	// Warnings What the move left uncovered or broken, as shown when it was made.
+	Warnings []map[string]interface{} `json:&#34;warnings&#34;`
+}
+    AgentVersionLedgerEntryResponse defines model for
+    AgentVersionLedgerEntryResponse.
+
+type AgentVersionLedgerResponse struct {
+	// Data Moves of live and of version tags, newest first.
+	Data []AgentVersionLedgerEntryResponse `json:&#34;data&#34;`
+
+	// Pagination Pagination information.
+	Pagination PaginationResponse `json:&#34;pagination&#34;`
+}
+    AgentVersionLedgerResponse defines model for AgentVersionLedgerResponse.
+
+type AgentVersionListResponse struct {
+	// Data Versions, newest first.
+	Data          []AgentVersionResponse         `json:&#34;data&#34;`
+	LivePromotion *AgentVersionPromotionResponse `json:&#34;live_promotion,omitempty&#34;`
+
+	// Pagination Pagination information.
+	Pagination PaginationResponse `json:&#34;pagination&#34;`
+}
+    AgentVersionListResponse defines model for AgentVersionListResponse.
+
+type AgentVersionPromoteResponse struct {
+	// LatestVersionId The newest version.
+	LatestVersionId *string `json:&#34;latest_version_id&#34;`
+
+	// LiveVersionId The version now live.
+	LiveVersionId string `json:&#34;live_version_id&#34;`
+
+	// Warnings What the promoted version leaves uncovered or broken, for example step-scoped governance or evaluation criteria with no matching step, resources it references that have been deleted, or an agent calling it whose mapping no longer fits. The promote is never refused for these.
+	Warnings []map[string]interface{} `json:&#34;warnings&#34;`
+}
+    AgentVersionPromoteResponse defines model for AgentVersionPromoteResponse.
+
+type AgentVersionPromotionResponse struct {
+	// ApiKeyId The API key that made it live, if any.
+	ApiKeyId *string `json:&#34;api_key_id&#34;`
+
+	// FromVersionId The version live before.
+	FromVersionId *string `json:&#34;from_version_id&#34;`
+
+	// PromotedAt When it went live.
+	PromotedAt time.Time `json:&#34;promoted_at&#34;`
+
+	// Source What made it live: `user`, `auto_promote` (a save), `auto_rollback`, or `entitlement_loss`.
+	Source string `json:&#34;source&#34;`
+
+	// ToVersionId The version made live.
+	ToVersionId string `json:&#34;to_version_id&#34;`
+
+	// UserId The person who made it live, if any.
+	UserId *string `json:&#34;user_id&#34;`
+
+	// Warnings What this version left uncovered or broken when a person, a rollback or a loss of the versioning plan made it live; empty for a save.
+	Warnings []map[string]interface{} `json:&#34;warnings&#34;`
+}
+    AgentVersionPromotionResponse defines model for
+    AgentVersionPromotionResponse.
+
+type AgentVersionResponse struct {
+	// Id Version ID. Pass it as `version_id` to run or view it.
+	Id string `json:&#34;id&#34;`
+
+	// IsLatest Whether this is the newest version.
+	IsLatest bool `json:&#34;is_latest&#34;`
+
+	// IsLive Whether this version runs when none is named.
+	IsLive bool `json:&#34;is_live&#34;`
+
+	// ParentId The version this one was saved from.
+	ParentId *string `json:&#34;parent_id&#34;`
+
+	// SavedAt When this version was saved.
+	SavedAt time.Time `json:&#34;saved_at&#34;`
+
+	// SavedByName That person&#39;s name, or their email when they have no name; null when they are no longer in the agent&#39;s account.
+	SavedByName *string `json:&#34;saved_by_name&#34;`
+
+	// SavedBySystem The system writer that saved it instead of a person: `auto_rollback`.
+	SavedBySystem *string `json:&#34;saved_by_system&#34;`
+
+	// SavedByUserId The person who saved this version, if a person did.
+	SavedByUserId *string `json:&#34;saved_by_user_id&#34;`
+
+	// Tags The version tags on this version, by name. Pass one as `version_id` to run or view the version it is on.
+	Tags []string `json:&#34;tags&#34;`
+}
+    AgentVersionResponse defines model for AgentVersionResponse.
+
+type AgentVersionTagRequest struct {
+	// VersionId The version to put the tag on.
+	VersionId openapi_types.UUID `json:&#34;version_id&#34;`
+}
+    AgentVersionTagRequest defines model for AgentVersionTagRequest.
+
+type AgentVersionTagResponse struct {
+	// PreviousVersionId The version the tag was on before; null when it was just added. Equal to `version_id` when the tag was already there, which changes nothing.
+	PreviousVersionId *string `json:&#34;previous_version_id&#34;`
+
+	// Tag The tag, lowercased.
+	Tag string `json:&#34;tag&#34;`
+
+	// VersionId The version the tag is on now; null after a removal.
+	VersionId *string `json:&#34;version_id&#34;`
+
+	// Warnings What runs by the tag would find broken: step-scoped governance or evaluation criteria with no matching step, deleted resources the version references, and agents whose `call_agent` steps name the tag. Never refused for these.
+	Warnings []map[string]interface{} `json:&#34;warnings&#34;`
+}
+    AgentVersionTagResponse defines model for AgentVersionTagResponse.
 
 type AiAssistantAcceptApiSolutionsSolutionIdAiAssistantConversationIdAcceptPostJSONRequestBody = RoutersApiSolutionsAiAssistantAcceptRequest
     AiAssistantAcceptApiSolutionsSolutionIdAiAssistantConversationIdAcceptPostJSONRequestBody
@@ -6415,6 +6801,10 @@ func (c *Client) ListAgentExamplesApiAgentsExamplesGet(ctx context.Context, para
 
 func (c *Client) ListAgentRunsApiAgentsAgentIdRunsGet(ctx context.Context, agentId string, params *ListAgentRunsApiAgentsAgentIdRunsGetParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+func (c *Client) ListAgentVersionHistoryApiAgentsAgentIdVersionHistoryGet(ctx context.Context, agentId openapi_types.UUID, params *ListAgentVersionHistoryApiAgentsAgentIdVersionHistoryGetParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+func (c *Client) ListAgentVersionsApiAgentsAgentIdVersionsGet(ctx context.Context, agentId openapi_types.UUID, params *ListAgentVersionsApiAgentsAgentIdVersionsGetParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 func (c *Client) ListAgentsApiAgentsGet(ctx context.Context, params *ListAgentsApiAgentsGetParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 func (c *Client) ListAlertConfigsApiAlertsConfigsGet(ctx context.Context, params *ListAlertConfigsApiAlertsConfigsGetParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -6481,6 +6871,8 @@ func (c *Client) ListSourcesApiSourcesGet(ctx context.Context, params *ListSourc
 
 func (c *Client) ListTemplatesApiMemoryBanksTemplatesGet(ctx context.Context, params *ListTemplatesApiMemoryBanksTemplatesGetParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+func (c *Client) ListVersionTagNamesApiAgentsVersionTagsGet(ctx context.Context, params *ListVersionTagNamesApiAgentsVersionTagsGetParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 func (c *Client) MarkAiSuggestionApiAgentsAgentIdAiAssistantConversationIdPatch(ctx context.Context, agentId string, conversationId string, params *MarkAiSuggestionApiAgentsAgentIdAiAssistantConversationIdPatchParams, body MarkAiSuggestionApiAgentsAgentIdAiAssistantConversationIdPatchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 func (c *Client) MarkAiSuggestionApiAgentsAgentIdAiAssistantConversationIdPatchWithBody(ctx context.Context, agentId string, conversationId string, params *MarkAiSuggestionApiAgentsAgentIdAiAssistantConversationIdPatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -6507,7 +6899,15 @@ func (c *Client) PreviewImportAgentApiAgentsPreviewImportPost(ctx context.Contex
 
 func (c *Client) PreviewImportAgentApiAgentsPreviewImportPostWithBody(ctx context.Context, params *PreviewImportAgentApiAgentsPreviewImportPostParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+func (c *Client) PromoteAgentVersionApiAgentsAgentIdVersionsVersionIdPromotePost(ctx context.Context, agentId openapi_types.UUID, versionId openapi_types.UUID, params *PromoteAgentVersionApiAgentsAgentIdVersionsVersionIdPromotePostParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+func (c *Client) PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPut(ctx context.Context, agentId openapi_types.UUID, tag string, params *PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutParams, body PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+func (c *Client) PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutWithBody(ctx context.Context, agentId openapi_types.UUID, tag string, params *PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 func (c *Client) RemoveAgentEmailOptoutApiApiAgentsAgentEmailOptoutsOptoutIdDelete(ctx context.Context, optoutId string, params *RemoveAgentEmailOptoutApiApiAgentsAgentEmailOptoutsOptoutIdDeleteParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+func (c *Client) RemoveAgentVersionTagApiAgentsAgentIdVersionTagsTagDelete(ctx context.Context, agentId openapi_types.UUID, tag string, params *RemoveAgentVersionTagApiAgentsAgentIdVersionTagsTagDeleteParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 func (c *Client) RemoveEmailDomainApiApiEmailDomainsDomainIdDelete(ctx context.Context, domainId openapi_types.UUID, params *RemoveEmailDomainApiApiEmailDomainsDomainIdDeleteParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -6737,6 +7137,9 @@ type ClientInterface interface {
 	// GetAgentRunApiAgentsRunsRunIdGet request
 	GetAgentRunApiAgentsRunsRunIdGet(ctx context.Context, runId string, params *GetAgentRunApiAgentsRunsRunIdGetParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListVersionTagNamesApiAgentsVersionTagsGet request
+	ListVersionTagNamesApiAgentsVersionTagsGet(ctx context.Context, params *ListVersionTagNamesApiAgentsVersionTagsGetParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// DeleteAgentApiAgentsAgentIdDelete request
 	DeleteAgentApiAgentsAgentIdDelete(ctx context.Context, agentId string, params *DeleteAgentApiAgentsAgentIdDeleteParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -6852,6 +7255,23 @@ type ClientInterface interface {
 
 	// ApiUploadAgentInputApiAgentsAgentIdUploadInputPost request
 	ApiUploadAgentInputApiAgentsAgentIdUploadInputPost(ctx context.Context, agentId string, params *ApiUploadAgentInputApiAgentsAgentIdUploadInputPostParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListAgentVersionHistoryApiAgentsAgentIdVersionHistoryGet request
+	ListAgentVersionHistoryApiAgentsAgentIdVersionHistoryGet(ctx context.Context, agentId openapi_types.UUID, params *ListAgentVersionHistoryApiAgentsAgentIdVersionHistoryGetParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemoveAgentVersionTagApiAgentsAgentIdVersionTagsTagDelete request
+	RemoveAgentVersionTagApiAgentsAgentIdVersionTagsTagDelete(ctx context.Context, agentId openapi_types.UUID, tag string, params *RemoveAgentVersionTagApiAgentsAgentIdVersionTagsTagDeleteParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutWithBody request with any body
+	PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutWithBody(ctx context.Context, agentId openapi_types.UUID, tag string, params *PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPut(ctx context.Context, agentId openapi_types.UUID, tag string, params *PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutParams, body PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListAgentVersionsApiAgentsAgentIdVersionsGet request
+	ListAgentVersionsApiAgentsAgentIdVersionsGet(ctx context.Context, agentId openapi_types.UUID, params *ListAgentVersionsApiAgentsAgentIdVersionsGetParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PromoteAgentVersionApiAgentsAgentIdVersionsVersionIdPromotePost request
+	PromoteAgentVersionApiAgentsAgentIdVersionsVersionIdPromotePost(ctx context.Context, agentId openapi_types.UUID, versionId openapi_types.UUID, params *PromoteAgentVersionApiAgentsAgentIdVersionsVersionIdPromotePostParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ApiAiFeedbackApiAiAssistantFeedbackPostWithBody request with any body
 	ApiAiFeedbackApiAiAssistantFeedbackPostWithBody(ctx context.Context, params *ApiAiFeedbackApiAiAssistantFeedbackPostParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -7904,6 +8324,14 @@ func (c *ClientWithResponses) ListAgentRunsApiAgentsAgentIdRunsGetWithResponse(c
     ListAgentRunsApiAgentsAgentIdRunsGetWithResponse request returning
     *ListAgentRunsApiAgentsAgentIdRunsGetResponse
 
+func (c *ClientWithResponses) ListAgentVersionHistoryApiAgentsAgentIdVersionHistoryGetWithResponse(ctx context.Context, agentId openapi_types.UUID, params *ListAgentVersionHistoryApiAgentsAgentIdVersionHistoryGetParams, reqEditors ...RequestEditorFn) (*ListAgentVersionHistoryApiAgentsAgentIdVersionHistoryGetResponse, error)
+    ListAgentVersionHistoryApiAgentsAgentIdVersionHistoryGetWithResponse request
+    returning *ListAgentVersionHistoryApiAgentsAgentIdVersionHistoryGetResponse
+
+func (c *ClientWithResponses) ListAgentVersionsApiAgentsAgentIdVersionsGetWithResponse(ctx context.Context, agentId openapi_types.UUID, params *ListAgentVersionsApiAgentsAgentIdVersionsGetParams, reqEditors ...RequestEditorFn) (*ListAgentVersionsApiAgentsAgentIdVersionsGetResponse, error)
+    ListAgentVersionsApiAgentsAgentIdVersionsGetWithResponse request returning
+    *ListAgentVersionsApiAgentsAgentIdVersionsGetResponse
+
 func (c *ClientWithResponses) ListAgentsApiAgentsGetWithResponse(ctx context.Context, params *ListAgentsApiAgentsGetParams, reqEditors ...RequestEditorFn) (*ListAgentsApiAgentsGetResponse, error)
     ListAgentsApiAgentsGetWithResponse request returning
     *ListAgentsApiAgentsGetResponse
@@ -8050,6 +8478,10 @@ func (c *ClientWithResponses) ListTemplatesApiMemoryBanksTemplatesGetWithRespons
     ListTemplatesApiMemoryBanksTemplatesGetWithResponse request returning
     *ListTemplatesApiMemoryBanksTemplatesGetResponse
 
+func (c *ClientWithResponses) ListVersionTagNamesApiAgentsVersionTagsGetWithResponse(ctx context.Context, params *ListVersionTagNamesApiAgentsVersionTagsGetParams, reqEditors ...RequestEditorFn) (*ListVersionTagNamesApiAgentsVersionTagsGetResponse, error)
+    ListVersionTagNamesApiAgentsVersionTagsGetWithResponse request returning
+    *ListVersionTagNamesApiAgentsVersionTagsGetResponse
+
 func (c *ClientWithResponses) MarkAiSuggestionApiAgentsAgentIdAiAssistantConversationIdPatchWithBodyWithResponse(ctx context.Context, agentId string, conversationId string, params *MarkAiSuggestionApiAgentsAgentIdAiAssistantConversationIdPatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MarkAiSuggestionApiAgentsAgentIdAiAssistantConversationIdPatchResponse, error)
     MarkAiSuggestionApiAgentsAgentIdAiAssistantConversationIdPatchWithBodyWithResponse
     request with arbitrary body returning
@@ -8098,10 +8530,27 @@ func (c *ClientWithResponses) PreviewImportAgentApiAgentsPreviewImportPostWithBo
 
 func (c *ClientWithResponses) PreviewImportAgentApiAgentsPreviewImportPostWithResponse(ctx context.Context, params *PreviewImportAgentApiAgentsPreviewImportPostParams, body PreviewImportAgentApiAgentsPreviewImportPostJSONRequestBody, reqEditors ...RequestEditorFn) (*PreviewImportAgentApiAgentsPreviewImportPostResponse, error)
 
+func (c *ClientWithResponses) PromoteAgentVersionApiAgentsAgentIdVersionsVersionIdPromotePostWithResponse(ctx context.Context, agentId openapi_types.UUID, versionId openapi_types.UUID, params *PromoteAgentVersionApiAgentsAgentIdVersionsVersionIdPromotePostParams, reqEditors ...RequestEditorFn) (*PromoteAgentVersionApiAgentsAgentIdVersionsVersionIdPromotePostResponse, error)
+    PromoteAgentVersionApiAgentsAgentIdVersionsVersionIdPromotePostWithResponse
+    request returning
+    *PromoteAgentVersionApiAgentsAgentIdVersionsVersionIdPromotePostResponse
+
+func (c *ClientWithResponses) PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutWithBodyWithResponse(ctx context.Context, agentId openapi_types.UUID, tag string, params *PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutResponse, error)
+    PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutWithBodyWithResponse
+    request with arbitrary body returning
+    *PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutResponse
+
+func (c *ClientWithResponses) PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutWithResponse(ctx context.Context, agentId openapi_types.UUID, tag string, params *PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutParams, body PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutJSONRequestBody, reqEditors ...RequestEditorFn) (*PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutResponse, error)
+
 func (c *ClientWithResponses) RemoveAgentEmailOptoutApiApiAgentsAgentEmailOptoutsOptoutIdDeleteWithResponse(ctx context.Context, optoutId string, params *RemoveAgentEmailOptoutApiApiAgentsAgentEmailOptoutsOptoutIdDeleteParams, reqEditors ...RequestEditorFn) (*RemoveAgentEmailOptoutApiApiAgentsAgentEmailOptoutsOptoutIdDeleteResponse, error)
     RemoveAgentEmailOptoutApiApiAgentsAgentEmailOptoutsOptoutIdDeleteWithResponse
     request returning
     *RemoveAgentEmailOptoutApiApiAgentsAgentEmailOptoutsOptoutIdDeleteResponse
+
+func (c *ClientWithResponses) RemoveAgentVersionTagApiAgentsAgentIdVersionTagsTagDeleteWithResponse(ctx context.Context, agentId openapi_types.UUID, tag string, params *RemoveAgentVersionTagApiAgentsAgentIdVersionTagsTagDeleteParams, reqEditors ...RequestEditorFn) (*RemoveAgentVersionTagApiAgentsAgentIdVersionTagsTagDeleteResponse, error)
+    RemoveAgentVersionTagApiAgentsAgentIdVersionTagsTagDeleteWithResponse
+    request returning
+    *RemoveAgentVersionTagApiAgentsAgentIdVersionTagsTagDeleteResponse
 
 func (c *ClientWithResponses) RemoveEmailDomainApiApiEmailDomainsDomainIdDeleteWithResponse(ctx context.Context, domainId openapi_types.UUID, params *RemoveEmailDomainApiApiEmailDomainsDomainIdDeleteParams, reqEditors ...RequestEditorFn) (*RemoveEmailDomainApiApiEmailDomainsDomainIdDeleteResponse, error)
     RemoveEmailDomainApiApiEmailDomainsDomainIdDeleteWithResponse request
@@ -8441,6 +8890,9 @@ type ClientWithResponsesInterface interface {
 	// GetAgentRunApiAgentsRunsRunIdGetWithResponse request
 	GetAgentRunApiAgentsRunsRunIdGetWithResponse(ctx context.Context, runId string, params *GetAgentRunApiAgentsRunsRunIdGetParams, reqEditors ...RequestEditorFn) (*GetAgentRunApiAgentsRunsRunIdGetResponse, error)
 
+	// ListVersionTagNamesApiAgentsVersionTagsGetWithResponse request
+	ListVersionTagNamesApiAgentsVersionTagsGetWithResponse(ctx context.Context, params *ListVersionTagNamesApiAgentsVersionTagsGetParams, reqEditors ...RequestEditorFn) (*ListVersionTagNamesApiAgentsVersionTagsGetResponse, error)
+
 	// DeleteAgentApiAgentsAgentIdDeleteWithResponse request
 	DeleteAgentApiAgentsAgentIdDeleteWithResponse(ctx context.Context, agentId string, params *DeleteAgentApiAgentsAgentIdDeleteParams, reqEditors ...RequestEditorFn) (*DeleteAgentApiAgentsAgentIdDeleteResponse, error)
 
@@ -8556,6 +9008,23 @@ type ClientWithResponsesInterface interface {
 
 	// ApiUploadAgentInputApiAgentsAgentIdUploadInputPostWithResponse request
 	ApiUploadAgentInputApiAgentsAgentIdUploadInputPostWithResponse(ctx context.Context, agentId string, params *ApiUploadAgentInputApiAgentsAgentIdUploadInputPostParams, reqEditors ...RequestEditorFn) (*ApiUploadAgentInputApiAgentsAgentIdUploadInputPostResponse, error)
+
+	// ListAgentVersionHistoryApiAgentsAgentIdVersionHistoryGetWithResponse request
+	ListAgentVersionHistoryApiAgentsAgentIdVersionHistoryGetWithResponse(ctx context.Context, agentId openapi_types.UUID, params *ListAgentVersionHistoryApiAgentsAgentIdVersionHistoryGetParams, reqEditors ...RequestEditorFn) (*ListAgentVersionHistoryApiAgentsAgentIdVersionHistoryGetResponse, error)
+
+	// RemoveAgentVersionTagApiAgentsAgentIdVersionTagsTagDeleteWithResponse request
+	RemoveAgentVersionTagApiAgentsAgentIdVersionTagsTagDeleteWithResponse(ctx context.Context, agentId openapi_types.UUID, tag string, params *RemoveAgentVersionTagApiAgentsAgentIdVersionTagsTagDeleteParams, reqEditors ...RequestEditorFn) (*RemoveAgentVersionTagApiAgentsAgentIdVersionTagsTagDeleteResponse, error)
+
+	// PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutWithBodyWithResponse request with any body
+	PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutWithBodyWithResponse(ctx context.Context, agentId openapi_types.UUID, tag string, params *PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutResponse, error)
+
+	PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutWithResponse(ctx context.Context, agentId openapi_types.UUID, tag string, params *PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutParams, body PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutJSONRequestBody, reqEditors ...RequestEditorFn) (*PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutResponse, error)
+
+	// ListAgentVersionsApiAgentsAgentIdVersionsGetWithResponse request
+	ListAgentVersionsApiAgentsAgentIdVersionsGetWithResponse(ctx context.Context, agentId openapi_types.UUID, params *ListAgentVersionsApiAgentsAgentIdVersionsGetParams, reqEditors ...RequestEditorFn) (*ListAgentVersionsApiAgentsAgentIdVersionsGetResponse, error)
+
+	// PromoteAgentVersionApiAgentsAgentIdVersionsVersionIdPromotePostWithResponse request
+	PromoteAgentVersionApiAgentsAgentIdVersionsVersionIdPromotePostWithResponse(ctx context.Context, agentId openapi_types.UUID, versionId openapi_types.UUID, params *PromoteAgentVersionApiAgentsAgentIdVersionsVersionIdPromotePostParams, reqEditors ...RequestEditorFn) (*PromoteAgentVersionApiAgentsAgentIdVersionsVersionIdPromotePostResponse, error)
 
 	// ApiAiFeedbackApiAiAssistantFeedbackPostWithBodyWithResponse request with any body
 	ApiAiFeedbackApiAiAssistantFeedbackPostWithBodyWithResponse(ctx context.Context, params *ApiAiFeedbackApiAiAssistantFeedbackPostParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApiAiFeedbackApiAiAssistantFeedbackPostResponse, error)
@@ -9214,10 +9683,10 @@ type CompactionEvaluationModel struct {
 	// Reasoning Explanation of the evaluation.
 	Reasoning string `json:&#34;reasoning&#34;`
 
-	// Score Quality score from 1 to 5.
+	// Score Quality score from 1 to 5; 0 when not_evaluated.
 	Score int `json:&#34;score&#34;`
 
-	// Verdict &#39;pass&#39; or &#39;fail&#39;.
+	// Verdict &#39;pass&#39;, &#39;fail&#39;, or &#39;not_evaluated&#39; when a call it needed was refused or the model provider&#39;s content filter blocked its reply.
 	Verdict string `json:&#34;verdict&#34;`
 }
     CompactionEvaluationModel Structured LLM-as-judge evaluation result.
@@ -11183,6 +11652,9 @@ func (r GetAgentCallersApiApiAgentsAgentIdCallersGetResponse) StatusCode() int
     StatusCode returns HTTPResponse.StatusCode
 
 type GetAgentDefinitionApiAgentsAgentIdDefinitionGetParams struct {
+	// VersionId A version to read instead of the latest: a version ID, a version tag, `live` or `latest`. Anything but `live` requires a plan with agent versioning.
+	VersionId *string `form:&#34;version_id,omitempty&#34; json:&#34;version_id,omitempty&#34;`
+
 	// XAccountId Target a different organization account (OAuth only). When omitted, the user&#39;s default account is used. Ignored for API key authentication — the key&#39;s account is always used.
 	XAccountId *XAccountId `json:&#34;X-Account-Id,omitempty&#34;`
 
@@ -12693,6 +13165,9 @@ type ListAgentEvaluationResultsApiAgentsAgentIdEvaluationResultsGetParams struct
 	Page        *int    `form:&#34;page,omitempty&#34; json:&#34;page,omitempty&#34;`
 	Limit       *int    `form:&#34;limit,omitempty&#34; json:&#34;limit,omitempty&#34;`
 
+	// VersionId Only rows from runs that started on this version
+	VersionId *openapi_types.UUID `form:&#34;version_id,omitempty&#34; json:&#34;version_id,omitempty&#34;`
+
 	// XAccountId Target a different organization account (OAuth only). When omitted, the user&#39;s default account is used. Ignored for API key authentication — the key&#39;s account is always used.
 	XAccountId *XAccountId `json:&#34;X-Account-Id,omitempty&#34;`
 
@@ -12773,6 +13248,9 @@ type ListAgentRunsApiAgentsAgentIdRunsGetParams struct {
 	// Status Filter runs by status
 	Status *PendingProcessingCompletedFailedStatus `form:&#34;status,omitempty&#34; json:&#34;status,omitempty&#34;`
 
+	// VersionId Only runs that started on this version of the agent
+	VersionId *openapi_types.UUID `form:&#34;version_id,omitempty&#34; json:&#34;version_id,omitempty&#34;`
+
 	// XAccountId Target a different organization account (OAuth only). When omitted, the user&#39;s default account is used. Ignored for API key authentication — the key&#39;s account is always used.
 	XAccountId *XAccountId `json:&#34;X-Account-Id,omitempty&#34;`
 
@@ -12798,6 +13276,76 @@ func (r ListAgentRunsApiAgentsAgentIdRunsGetResponse) Status() string
     Status returns HTTPResponse.Status
 
 func (r ListAgentRunsApiAgentsAgentIdRunsGetResponse) StatusCode() int
+    StatusCode returns HTTPResponse.StatusCode
+
+type ListAgentVersionHistoryApiAgentsAgentIdVersionHistoryGetParams struct {
+	// Page Page number, starting at 1.
+	Page *int `form:&#34;page,omitempty&#34; json:&#34;page,omitempty&#34;`
+
+	// Limit Records per page.
+	Limit *int `form:&#34;limit,omitempty&#34; json:&#34;limit,omitempty&#34;`
+
+	// XAccountId Target a different organization account (OAuth only). When omitted, the user&#39;s default account is used. Ignored for API key authentication — the key&#39;s account is always used.
+	XAccountId *XAccountId `json:&#34;X-Account-Id,omitempty&#34;`
+
+	// SeclaiVersion Opt into dated, backward-incompatible API changes (format YYYY-MM-DD). When omitted, the account&#39;s pinned baseline version is used and responses keep their legacy shapes. Send a date on or after a change&#39;s release to adopt it — e.g. `2026-07-27` enables rejection of undeclared query parameters (422) and the canonical `{data, pagination}` envelope (pagination = `{page, limit, total, pages, has_next, has_prev}`) on every list endpoint that previously returned a bare array, a flat `{data, total, page, limit}`, a `{configs, total}`, or another per-resource key.
+	SeclaiVersion *SeclaiVersion `json:&#34;Seclai-Version,omitempty&#34;`
+}
+    ListAgentVersionHistoryApiAgentsAgentIdVersionHistoryGetParams defines
+    parameters for ListAgentVersionHistoryApiAgentsAgentIdVersionHistoryGet.
+
+type ListAgentVersionHistoryApiAgentsAgentIdVersionHistoryGetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *AgentVersionLedgerResponse
+	JSON422      *HTTPValidationError
+	JSON503      *ServiceUnavailableError
+}
+
+func ParseListAgentVersionHistoryApiAgentsAgentIdVersionHistoryGetResponse(rsp *http.Response) (*ListAgentVersionHistoryApiAgentsAgentIdVersionHistoryGetResponse, error)
+    ParseListAgentVersionHistoryApiAgentsAgentIdVersionHistoryGetResponse
+    parses an HTTP response from a
+    ListAgentVersionHistoryApiAgentsAgentIdVersionHistoryGetWithResponse call
+
+func (r ListAgentVersionHistoryApiAgentsAgentIdVersionHistoryGetResponse) Status() string
+    Status returns HTTPResponse.Status
+
+func (r ListAgentVersionHistoryApiAgentsAgentIdVersionHistoryGetResponse) StatusCode() int
+    StatusCode returns HTTPResponse.StatusCode
+
+type ListAgentVersionsApiAgentsAgentIdVersionsGetParams struct {
+	// Page Page number, starting at 1.
+	Page *int `form:&#34;page,omitempty&#34; json:&#34;page,omitempty&#34;`
+
+	// Limit Versions per page.
+	Limit *int `form:&#34;limit,omitempty&#34; json:&#34;limit,omitempty&#34;`
+
+	// XAccountId Target a different organization account (OAuth only). When omitted, the user&#39;s default account is used. Ignored for API key authentication — the key&#39;s account is always used.
+	XAccountId *XAccountId `json:&#34;X-Account-Id,omitempty&#34;`
+
+	// SeclaiVersion Opt into dated, backward-incompatible API changes (format YYYY-MM-DD). When omitted, the account&#39;s pinned baseline version is used and responses keep their legacy shapes. Send a date on or after a change&#39;s release to adopt it — e.g. `2026-07-27` enables rejection of undeclared query parameters (422) and the canonical `{data, pagination}` envelope (pagination = `{page, limit, total, pages, has_next, has_prev}`) on every list endpoint that previously returned a bare array, a flat `{data, total, page, limit}`, a `{configs, total}`, or another per-resource key.
+	SeclaiVersion *SeclaiVersion `json:&#34;Seclai-Version,omitempty&#34;`
+}
+    ListAgentVersionsApiAgentsAgentIdVersionsGetParams defines parameters for
+    ListAgentVersionsApiAgentsAgentIdVersionsGet.
+
+type ListAgentVersionsApiAgentsAgentIdVersionsGetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *AgentVersionListResponse
+	JSON422      *HTTPValidationError
+	JSON503      *ServiceUnavailableError
+}
+
+func ParseListAgentVersionsApiAgentsAgentIdVersionsGetResponse(rsp *http.Response) (*ListAgentVersionsApiAgentsAgentIdVersionsGetResponse, error)
+    ParseListAgentVersionsApiAgentsAgentIdVersionsGetResponse parses an HTTP
+    response from a ListAgentVersionsApiAgentsAgentIdVersionsGetWithResponse
+    call
+
+func (r ListAgentVersionsApiAgentsAgentIdVersionsGetResponse) Status() string
+    Status returns HTTPResponse.Status
+
+func (r ListAgentVersionsApiAgentsAgentIdVersionsGetResponse) StatusCode() int
     StatusCode returns HTTPResponse.StatusCode
 
 type ListAgentsApiAgentsGetParams struct {
@@ -12897,6 +13445,9 @@ type ListAlertsApiAlertsGetParams struct {
 
 	// TimeTo To (ISO 8601)
 	TimeTo *time.Time `form:&#34;time_to,omitempty&#34; json:&#34;time_to,omitempty&#34;`
+
+	// VersionId Only alerts about one run that started on this agent version, and consecutive-failure, error-rate and run-burst alerts that count only its runs. Some of the latter were not emailed and are left out of the unfiltered list
+	VersionId *openapi_types.UUID `form:&#34;version_id,omitempty&#34; json:&#34;version_id,omitempty&#34;`
 
 	// XAccountId Target a different organization account (OAuth only). When omitted, the user&#39;s default account is used. Ignored for API key authentication — the key&#39;s account is always used.
 	XAccountId *XAccountId `json:&#34;X-Account-Id,omitempty&#34;`
@@ -13385,6 +13936,9 @@ type ListEvaluationResultsApiAgentsEvaluationCriteriaCriteriaIdResultsGetParams 
 	Page        *int    `form:&#34;page,omitempty&#34; json:&#34;page,omitempty&#34;`
 	Limit       *int    `form:&#34;limit,omitempty&#34; json:&#34;limit,omitempty&#34;`
 
+	// VersionId Only rows from runs that started on this version
+	VersionId *openapi_types.UUID `form:&#34;version_id,omitempty&#34; json:&#34;version_id,omitempty&#34;`
+
 	// XAccountId Target a different organization account (OAuth only). When omitted, the user&#39;s default account is used. Ignored for API key authentication — the key&#39;s account is always used.
 	XAccountId *XAccountId `json:&#34;X-Account-Id,omitempty&#34;`
 
@@ -13422,6 +13976,9 @@ type ListEvaluationRunsApiAgentsAgentIdEvaluationRunsGetParams struct {
 	TimeTo   *string `form:&#34;time_to,omitempty&#34; json:&#34;time_to,omitempty&#34;`
 	Page     *int    `form:&#34;page,omitempty&#34; json:&#34;page,omitempty&#34;`
 	Limit    *int    `form:&#34;limit,omitempty&#34; json:&#34;limit,omitempty&#34;`
+
+	// VersionId Only rows from runs that started on this version
+	VersionId *openapi_types.UUID `form:&#34;version_id,omitempty&#34; json:&#34;version_id,omitempty&#34;`
 
 	// XAccountId Target a different organization account (OAuth only). When omitted, the user&#39;s default account is used. Ignored for API key authentication — the key&#39;s account is always used.
 	XAccountId *XAccountId `json:&#34;X-Account-Id,omitempty&#34;`
@@ -13979,6 +14536,40 @@ func (r ListTemplatesApiMemoryBanksTemplatesGetResponse) Status() string
 func (r ListTemplatesApiMemoryBanksTemplatesGetResponse) StatusCode() int
     StatusCode returns HTTPResponse.StatusCode
 
+type ListVersionTagNamesApiAgentsVersionTagsGetParams struct {
+	// Page Page number, starting at 1.
+	Page *int `form:&#34;page,omitempty&#34; json:&#34;page,omitempty&#34;`
+
+	// Limit Names per page.
+	Limit *int `form:&#34;limit,omitempty&#34; json:&#34;limit,omitempty&#34;`
+
+	// XAccountId Target a different organization account (OAuth only). When omitted, the user&#39;s default account is used. Ignored for API key authentication — the key&#39;s account is always used.
+	XAccountId *XAccountId `json:&#34;X-Account-Id,omitempty&#34;`
+
+	// SeclaiVersion Opt into dated, backward-incompatible API changes (format YYYY-MM-DD). When omitted, the account&#39;s pinned baseline version is used and responses keep their legacy shapes. Send a date on or after a change&#39;s release to adopt it — e.g. `2026-07-27` enables rejection of undeclared query parameters (422) and the canonical `{data, pagination}` envelope (pagination = `{page, limit, total, pages, has_next, has_prev}`) on every list endpoint that previously returned a bare array, a flat `{data, total, page, limit}`, a `{configs, total}`, or another per-resource key.
+	SeclaiVersion *SeclaiVersion `json:&#34;Seclai-Version,omitempty&#34;`
+}
+    ListVersionTagNamesApiAgentsVersionTagsGetParams defines parameters for
+    ListVersionTagNamesApiAgentsVersionTagsGet.
+
+type ListVersionTagNamesApiAgentsVersionTagsGetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *VersionTagNameListResponse
+	JSON422      *HTTPValidationError
+	JSON503      *ServiceUnavailableError
+}
+
+func ParseListVersionTagNamesApiAgentsVersionTagsGetResponse(rsp *http.Response) (*ListVersionTagNamesApiAgentsVersionTagsGetResponse, error)
+    ParseListVersionTagNamesApiAgentsVersionTagsGetResponse parses an HTTP
+    response from a ListVersionTagNamesApiAgentsVersionTagsGetWithResponse call
+
+func (r ListVersionTagNamesApiAgentsVersionTagsGetResponse) Status() string
+    Status returns HTTPResponse.Status
+
+func (r ListVersionTagNamesApiAgentsVersionTagsGetResponse) StatusCode() int
+    StatusCode returns HTTPResponse.StatusCode
+
 type MarkAiSuggestionApiAgentsAgentIdAiAssistantConversationIdPatchJSONRequestBody = MarkAiSuggestionRequest
     MarkAiSuggestionApiAgentsAgentIdAiAssistantConversationIdPatchJSONRequestBody
     defines body for
@@ -14411,12 +15002,21 @@ type MetadataKeysResponse struct {
 	AcceptsAnySourceKey bool               `json:&#34;accepts_any_source_key&#34;`
 	AgentId             openapi_types.UUID `json:&#34;agent_id&#34;`
 
+	// ChangeId The version this request saved; null when it saved none.
+	ChangeId *openapi_types.UUID `json:&#34;change_id&#34;`
+
 	// DeclarableKeys The system and source keys this trigger&#39;s type can declare.
 	DeclarableKeys []DeclarableMetadataKey `json:&#34;declarable_keys&#34;`
+
+	// LiveChangeId The live version after this request.
+	LiveChangeId *openapi_types.UUID `json:&#34;live_change_id&#34;`
 
 	// MetadataKeys The keys the agent&#39;s steps may reference. Static trigger metadata and Slack form fields are declared custom keys too, and are not repeated here.
 	MetadataKeys []MetadataKeyDeclaration `json:&#34;metadata_keys&#34;`
 	TriggerId    openapi_types.UUID       `json:&#34;trigger_id&#34;`
+
+	// VersionWarnings Set when the save turned the latest version into an older one.
+	VersionWarnings *[]string `json:&#34;version_warnings,omitempty&#34;`
 
 	// Warnings Set by a PUT that changes the declaration: agents whose `call_agent` mapping no longer fits it. Always empty on GET.
 	Warnings *[]string `json:&#34;warnings,omitempty&#34;`
@@ -14591,6 +15191,37 @@ func (r PreviewImportAgentApiAgentsPreviewImportPostResponse) Status() string
 func (r PreviewImportAgentApiAgentsPreviewImportPostResponse) StatusCode() int
     StatusCode returns HTTPResponse.StatusCode
 
+type PromoteAgentVersionApiAgentsAgentIdVersionsVersionIdPromotePostParams struct {
+	// XAccountId Target a different organization account (OAuth only). When omitted, the user&#39;s default account is used. Ignored for API key authentication — the key&#39;s account is always used.
+	XAccountId *XAccountId `json:&#34;X-Account-Id,omitempty&#34;`
+
+	// SeclaiVersion Opt into dated, backward-incompatible API changes (format YYYY-MM-DD). When omitted, the account&#39;s pinned baseline version is used and responses keep their legacy shapes. Send a date on or after a change&#39;s release to adopt it — e.g. `2026-07-27` enables rejection of undeclared query parameters (422) and the canonical `{data, pagination}` envelope (pagination = `{page, limit, total, pages, has_next, has_prev}`) on every list endpoint that previously returned a bare array, a flat `{data, total, page, limit}`, a `{configs, total}`, or another per-resource key.
+	SeclaiVersion *SeclaiVersion `json:&#34;Seclai-Version,omitempty&#34;`
+}
+    PromoteAgentVersionApiAgentsAgentIdVersionsVersionIdPromotePostParams
+    defines parameters for
+    PromoteAgentVersionApiAgentsAgentIdVersionsVersionIdPromotePost.
+
+type PromoteAgentVersionApiAgentsAgentIdVersionsVersionIdPromotePostResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *AgentVersionPromoteResponse
+	JSON422      *HTTPValidationError
+	JSON503      *ServiceUnavailableError
+}
+
+func ParsePromoteAgentVersionApiAgentsAgentIdVersionsVersionIdPromotePostResponse(rsp *http.Response) (*PromoteAgentVersionApiAgentsAgentIdVersionsVersionIdPromotePostResponse, error)
+    ParsePromoteAgentVersionApiAgentsAgentIdVersionsVersionIdPromotePostResponse
+    parses an HTTP response from a
+    PromoteAgentVersionApiAgentsAgentIdVersionsVersionIdPromotePostWithResponse
+    call
+
+func (r PromoteAgentVersionApiAgentsAgentIdVersionsVersionIdPromotePostResponse) Status() string
+    Status returns HTTPResponse.Status
+
+func (r PromoteAgentVersionApiAgentsAgentIdVersionsVersionIdPromotePostResponse) StatusCode() int
+    StatusCode returns HTTPResponse.StatusCode
+
 type PromptModelAutoUpgradeStrategy string
     PromptModelAutoUpgradeStrategy defines model for
     PromptModelAutoUpgradeStrategy.
@@ -14647,6 +15278,40 @@ type ProposedPolicyActionResponse struct {
 }
     ProposedPolicyActionResponse A single proposed governance policy action.
 
+type PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutJSONRequestBody = AgentVersionTagRequest
+    PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutJSONRequestBody
+    defines body for PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPut for
+    application/json ContentType.
+
+type PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutParams struct {
+	// XAccountId Target a different organization account (OAuth only). When omitted, the user&#39;s default account is used. Ignored for API key authentication — the key&#39;s account is always used.
+	XAccountId *XAccountId `json:&#34;X-Account-Id,omitempty&#34;`
+
+	// SeclaiVersion Opt into dated, backward-incompatible API changes (format YYYY-MM-DD). When omitted, the account&#39;s pinned baseline version is used and responses keep their legacy shapes. Send a date on or after a change&#39;s release to adopt it — e.g. `2026-07-27` enables rejection of undeclared query parameters (422) and the canonical `{data, pagination}` envelope (pagination = `{page, limit, total, pages, has_next, has_prev}`) on every list endpoint that previously returned a bare array, a flat `{data, total, page, limit}`, a `{configs, total}`, or another per-resource key.
+	SeclaiVersion *SeclaiVersion `json:&#34;Seclai-Version,omitempty&#34;`
+}
+    PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutParams defines parameters
+    for PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPut.
+
+type PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *AgentVersionTagResponse
+	JSON422      *HTTPValidationError
+	JSON503      *ServiceUnavailableError
+}
+
+func ParsePutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutResponse(rsp *http.Response) (*PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutResponse, error)
+    ParsePutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutResponse
+    parses an HTTP response from a
+    PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutWithResponse call
+
+func (r PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutResponse) Status() string
+    Status returns HTTPResponse.Status
+
+func (r PutAgentVersionTagApiAgentsAgentIdVersionTagsTagPutResponse) StatusCode() int
+    StatusCode returns HTTPResponse.StatusCode
+
 type RemoveAgentEmailOptoutApiApiAgentsAgentEmailOptoutsOptoutIdDeleteParams struct {
 	// XAccountId Target a different organization account (OAuth only). When omitted, the user&#39;s default account is used. Ignored for API key authentication — the key&#39;s account is always used.
 	XAccountId *XAccountId `json:&#34;X-Account-Id,omitempty&#34;`
@@ -14675,6 +15340,35 @@ func (r RemoveAgentEmailOptoutApiApiAgentsAgentEmailOptoutsOptoutIdDeleteRespons
     Status returns HTTPResponse.Status
 
 func (r RemoveAgentEmailOptoutApiApiAgentsAgentEmailOptoutsOptoutIdDeleteResponse) StatusCode() int
+    StatusCode returns HTTPResponse.StatusCode
+
+type RemoveAgentVersionTagApiAgentsAgentIdVersionTagsTagDeleteParams struct {
+	// XAccountId Target a different organization account (OAuth only). When omitted, the user&#39;s default account is used. Ignored for API key authentication — the key&#39;s account is always used.
+	XAccountId *XAccountId `json:&#34;X-Account-Id,omitempty&#34;`
+
+	// SeclaiVersion Opt into dated, backward-incompatible API changes (format YYYY-MM-DD). When omitted, the account&#39;s pinned baseline version is used and responses keep their legacy shapes. Send a date on or after a change&#39;s release to adopt it — e.g. `2026-07-27` enables rejection of undeclared query parameters (422) and the canonical `{data, pagination}` envelope (pagination = `{page, limit, total, pages, has_next, has_prev}`) on every list endpoint that previously returned a bare array, a flat `{data, total, page, limit}`, a `{configs, total}`, or another per-resource key.
+	SeclaiVersion *SeclaiVersion `json:&#34;Seclai-Version,omitempty&#34;`
+}
+    RemoveAgentVersionTagApiAgentsAgentIdVersionTagsTagDeleteParams defines
+    parameters for RemoveAgentVersionTagApiAgentsAgentIdVersionTagsTagDelete.
+
+type RemoveAgentVersionTagApiAgentsAgentIdVersionTagsTagDeleteResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *AgentVersionTagResponse
+	JSON422      *HTTPValidationError
+	JSON503      *ServiceUnavailableError
+}
+
+func ParseRemoveAgentVersionTagApiAgentsAgentIdVersionTagsTagDeleteResponse(rsp *http.Response) (*RemoveAgentVersionTagApiAgentsAgentIdVersionTagsTagDeleteResponse, error)
+    ParseRemoveAgentVersionTagApiAgentsAgentIdVersionTagsTagDeleteResponse
+    parses an HTTP response from a
+    RemoveAgentVersionTagApiAgentsAgentIdVersionTagsTagDeleteWithResponse call
+
+func (r RemoveAgentVersionTagApiAgentsAgentIdVersionTagsTagDeleteResponse) Status() string
+    Status returns HTTPResponse.Status
+
+func (r RemoveAgentVersionTagApiAgentsAgentIdVersionTagsTagDeleteResponse) StatusCode() int
     StatusCode returns HTTPResponse.StatusCode
 
 type RemoveEmailDomainApiApiEmailDomainsDomainIdDeleteParams struct {
@@ -14918,6 +15612,9 @@ type RoutersApiAgentsAgentTraceSearchRequest struct {
 
 	// TopN Maximum number of results.
 	TopN *int `json:&#34;top_n,omitempty&#34;`
+
+	// VersionId Only runs that started on this version (implies its agent).
+	VersionId *openapi_types.UUID `json:&#34;version_id,omitempty&#34;`
 }
     RoutersApiAgentsAgentTraceSearchRequest defines model for
     routers__api__agents__AgentTraceSearchRequest.
@@ -14995,6 +15692,9 @@ type RoutersApiAgentsUpdateAgentRequest struct {
 	// ApplyImportRunLimits With `agent_definition`, also replace the agent&#39;s run limits with the payload&#39;s (a null there removes a limit). Off by default: the agent keeps its limits.
 	ApplyImportRunLimits *bool `json:&#34;apply_import_run_limits,omitempty&#34;`
 
+	// AutoPromote Whether the saved version becomes live at once. False saves it as the latest version without changing what runs; requires a plan with agent versioning and an `expected_change_id`.
+	AutoPromote *bool `json:&#34;auto_promote,omitempty&#34;`
+
 	// DefaultEvaluationTier Default evaluation tier: &#39;fast&#39;, &#39;balanced&#39;, or &#39;thorough&#39;.
 	DefaultEvaluationTier *string `json:&#34;default_evaluation_tier,omitempty&#34;`
 
@@ -15006,6 +15706,9 @@ type RoutersApiAgentsUpdateAgentRequest struct {
 
 	// EvaluationMode Evaluation mode: &#39;output_expectation&#39; or &#39;sample_and_flag&#39;. From Seclai-Version 2026-11-04 &#39;eval_and_retry&#39; returns 400; earlier versions store it as &#39;sample_and_flag&#39;.
 	EvaluationMode *string `json:&#34;evaluation_mode,omitempty&#34;`
+
+	// ExpectedChangeId The latest version this change is based on, for optimistic locking. Omitted, the change is made to the live version and made live.
+	ExpectedChangeId *openapi_types.UUID `json:&#34;expected_change_id,omitempty&#34;`
 
 	// MaxCreditsPerPeriod Credit limit per billing period of the paying account: once reached, runs stop at their next step and new runs are refused.
 	MaxCreditsPerPeriod *float32 `json:&#34;max_credits_per_period,omitempty&#34;`
@@ -15031,7 +15734,7 @@ type RoutersApiAgentsUpdateAgentRequest struct {
 	// PromptModelAutoRollbackEnabled Enable or disable automatic rollback for upgraded models.
 	PromptModelAutoRollbackEnabled *bool `json:&#34;prompt_model_auto_rollback_enabled,omitempty&#34;`
 
-	// PromptModelAutoRollbackTriggers Failure signals that trigger rollback: governance_flag, governance_block, agent_run_failed. agent_eval_fail is accepted and never fires; in the list, a run with a failed evaluation is never picked as the rollback target.
+	// PromptModelAutoRollbackTriggers Failure signals that trigger rollback: governance_flag, governance_block, agent_run_failed. agent_eval_fail is accepted and never fires.
 	PromptModelAutoRollbackTriggers *[]string                       `json:&#34;prompt_model_auto_rollback_triggers,omitempty&#34;`
 	PromptModelAutoUpgradeStrategy  *PromptModelAutoUpgradeStrategy `json:&#34;prompt_model_auto_upgrade_strategy,omitempty&#34;`
 
@@ -15795,6 +16498,32 @@ func (r RunAgentApiAgentsAgentIdRunsPostResponse) Status() string
 func (r RunAgentApiAgentsAgentIdRunsPostResponse) StatusCode() int
     StatusCode returns HTTPResponse.StatusCode
 
+type RunSettingsResponse struct {
+	// AcceptedAttachments The input attachments the version accepts.
+	AcceptedAttachments        *[]map[string]interface{} `json:&#34;accepted_attachments,omitempty&#34;`
+	AllowEmptyInput            *bool                     `json:&#34;allow_empty_input,omitempty&#34;`
+	DefaultInput               *string                   `json:&#34;default_input&#34;`
+	EmailSkipsParserNamedFiles *bool                     `json:&#34;email_skips_parser_named_files,omitempty&#34;`
+
+	// Input A template_input trigger&#39;s input template.
+	Input            *string `json:&#34;input&#34;`
+	InputContentType *string `json:&#34;input_content_type&#34;`
+
+	// Metadata Static metadata every run of the version carries.
+	Metadata *map[string]interface{} `json:&#34;metadata&#34;`
+
+	// MetadataKeys The run metadata keys the version declares.
+	MetadataKeys                    *[]map[string]interface{} `json:&#34;metadata_keys,omitempty&#34;`
+	PromptModelAutoRollbackEnabled  *bool                     `json:&#34;prompt_model_auto_rollback_enabled,omitempty&#34;`
+	PromptModelAutoRollbackTriggers *[]string                 `json:&#34;prompt_model_auto_rollback_triggers&#34;`
+	PromptModelAutoUpgradeStrategy  *string                   `json:&#34;prompt_model_auto_upgrade_strategy,omitempty&#34;`
+	SlackForm                       *[]map[string]interface{} `json:&#34;slack_form&#34;`
+	SlackIncludeInvokerEmail        *bool                     `json:&#34;slack_include_invoker_email,omitempty&#34;`
+	SlackNotifyFailureAfterAnswer   *bool                     `json:&#34;slack_notify_failure_after_answer,omitempty&#34;`
+	SlackVisibility                 *string                   `json:&#34;slack_visibility,omitempty&#34;`
+}
+    RunSettingsResponse defines model for RunSettingsResponse.
+
 type RunStreamingAgentApiAgentsAgentIdRunsStreamPostJSONRequestBody = AgentRunStreamRequest
     RunStreamingAgentApiAgentsAgentIdRunsStreamPostJSONRequestBody defines body
     for RunStreamingAgentApiAgentsAgentIdRunsStreamPost for application/json
@@ -16145,6 +16874,12 @@ func (r SetAcceptedAttachmentsApiApiAgentsAgentIdTriggersTriggerIdAcceptedAttach
 type SetAcceptedAttachmentsRequest struct {
 	// AcceptedAttachments The input attachments the trigger accepts; ``null`` accepts any files (one attachment named ``files``). Only ``dynamic_input``, ``email_received`` and ``slack_command`` triggers take files.
 	AcceptedAttachments *[]AcceptedAttachmentSlot `json:&#34;accepted_attachments&#34;`
+
+	// AutoPromote Whether the saved version becomes live at once. False saves it as the latest version without changing what runs; requires a plan with agent versioning and an `expected_change_id`.
+	AutoPromote *bool `json:&#34;auto_promote,omitempty&#34;`
+
+	// ExpectedChangeId The latest version this change is based on, for optimistic locking. Omitted, the change is made to the live version and made live.
+	ExpectedChangeId *openapi_types.UUID `json:&#34;expected_change_id,omitempty&#34;`
 }
     SetAcceptedAttachmentsRequest defines model for
     SetAcceptedAttachmentsRequest.
@@ -16264,6 +16999,12 @@ func (r SetMetadataKeysApiApiAgentsAgentIdTriggersTriggerIdMetadataKeysPutRespon
     StatusCode returns HTTPResponse.StatusCode
 
 type SetMetadataKeysRequest struct {
+	// AutoPromote Whether the saved version becomes live at once. False saves it as the latest version without changing what runs; requires a plan with agent versioning and an `expected_change_id`.
+	AutoPromote *bool `json:&#34;auto_promote,omitempty&#34;`
+
+	// ExpectedChangeId The latest version this change is based on, for optimistic locking. Omitted, the change is made to the live version and made live.
+	ExpectedChangeId *openapi_types.UUID `json:&#34;expected_change_id,omitempty&#34;`
+
 	// MetadataKeys The whole declaration; replaces the trigger&#39;s current one.
 	MetadataKeys []MetadataKeyDeclaration `json:&#34;metadata_keys&#34;`
 }
@@ -16342,8 +17083,14 @@ type SetSlackTriggerConfigApiRequest struct {
 	Alias *string `json:&#34;alias,omitempty&#34;`
 
 	// AllowDms Runnable in the app&#39;s own DMs.
-	AllowDms   *bool     `json:&#34;allow_dms,omitempty&#34;`
-	ChannelIds *[]string `json:&#34;channel_ids,omitempty&#34;`
+	AllowDms *bool `json:&#34;allow_dms,omitempty&#34;`
+
+	// AutoPromote Whether the saved version becomes live at once. False saves it as the latest version without changing what runs; requires a plan with agent versioning and an `expected_change_id`.
+	AutoPromote *bool     `json:&#34;auto_promote,omitempty&#34;`
+	ChannelIds  *[]string `json:&#34;channel_ids,omitempty&#34;`
+
+	// ExpectedChangeId The latest version this change is based on, for optimistic locking. Omitted, the change is made to the live version and made live.
+	ExpectedChangeId *openapi_types.UUID `json:&#34;expected_change_id,omitempty&#34;`
 
 	// Form Form fields `{key, label, type, required, hint, choices, max_length}`. `type`: short_text, long_text, number, single_choice, multi_choice, yes_no, date, slack_user or slack_channel. Each value reaches the run as `{{metadata.&lt;key&gt;}}`, not in the run&#39;s input, which is the text after `/seclai &lt;alias&gt;` or the message the shortcut was used on, and its files.
 	Form                *[]map[string]interface{} `json:&#34;form,omitempty&#34;`
@@ -16411,13 +17158,19 @@ type SlackTriggerConfigApiResponse struct {
 	AgentId    openapi_types.UUID `json:&#34;agent_id&#34;`
 
 	// Alias The name people type after `/seclai` to run this agent.
-	Alias               *string                  `json:&#34;alias&#34;`
-	AllowDms            bool                     `json:&#34;allow_dms&#34;`
+	Alias    *string `json:&#34;alias&#34;`
+	AllowDms bool    `json:&#34;allow_dms&#34;`
+
+	// ChangeId The version this request saved; null when it saved none.
+	ChangeId            *openapi_types.UUID      `json:&#34;change_id&#34;`
 	ChannelIds          []string                 `json:&#34;channel_ids&#34;`
 	Form                []map[string]interface{} `json:&#34;form&#34;`
 	IncludeInvokerEmail bool                     `json:&#34;include_invoker_email&#34;`
-	MaxTurns            *int                     `json:&#34;max_turns&#34;`
-	McpClientId         *openapi_types.UUID      `json:&#34;mcp_client_id&#34;`
+
+	// LiveChangeId The live version after this request.
+	LiveChangeId *openapi_types.UUID `json:&#34;live_change_id&#34;`
+	MaxTurns     *int                `json:&#34;max_turns&#34;`
+	McpClientId  *openapi_types.UUID `json:&#34;mcp_client_id&#34;`
 
 	// MissingScopes Scopes the Slack connection lacks for optional features.
 	MissingScopes            []string           `json:&#34;missing_scopes&#34;`
@@ -16428,7 +17181,10 @@ type SlackTriggerConfigApiResponse struct {
 	TriggerId                openapi_types.UUID `json:&#34;trigger_id&#34;`
 	TurnsAnyone              bool               `json:&#34;turns_anyone&#34;`
 	TurnsEnabled             bool               `json:&#34;turns_enabled&#34;`
-	Visibility               string             `json:&#34;visibility&#34;`
+
+	// VersionWarnings Set when the save turned the latest version into an older one.
+	VersionWarnings *[]string `json:&#34;version_warnings,omitempty&#34;`
+	Visibility      string    `json:&#34;visibility&#34;`
 }
     SlackTriggerConfigApiResponse defines model for
     SlackTriggerConfigApiResponse.
@@ -17313,13 +18069,16 @@ func (r UpdateAgentDefinitionApiAgentsAgentIdDefinitionPutResponse) StatusCode()
     StatusCode returns HTTPResponse.StatusCode
 
 type UpdateAgentDefinitionRequest struct {
-	// AcceptedAttachments When given, declared on the main branch&#39;s file-taking triggers in the same save, so the steps may read its slots as `{{agent.attachments.&lt;slot&gt;}}`; omitted, the triggers keep theirs.
+	// AcceptedAttachments When given, declared on the file-taking triggers in the version this save makes, so the steps may read its slots as `{{agent.attachments.&lt;slot&gt;}}`; omitted, that version keeps its base version&#39;s slots.
 	AcceptedAttachments *[]AcceptedAttachmentSlot `json:&#34;accepted_attachments,omitempty&#34;`
+
+	// AutoPromote Whether the saved version becomes live at once. False saves it as the latest version without changing what runs; requires a plan with agent versioning.
+	AutoPromote *bool `json:&#34;auto_promote,omitempty&#34;`
 
 	// Definition The full agent definition (name, description, tags, steps). Steps form a tree workflow. Each step has a `step_type`, `id`, `name`, and type-specific config. Content enrichment steps (write_metadata, write_content_attachment, load_content_attachment, load_content) require content-triggered agents.
 	Definition map[string]interface{} `json:&#34;definition&#34;`
 
-	// ExpectedChangeId The change_id from the last GET, for optimistic locking.
+	// ExpectedChangeId The latest_change_id from the last GET, for optimistic locking.
 	ExpectedChangeId string `json:&#34;expected_change_id&#34;`
 }
     UpdateAgentDefinitionRequest defines model for UpdateAgentDefinitionRequest.
@@ -18046,6 +18805,21 @@ func (r VerifyEmailDomainApiApiEmailDomainsDomainIdVerifyPostResponse) Status() 
 
 func (r VerifyEmailDomainApiApiEmailDomainsDomainIdVerifyPostResponse) StatusCode() int
     StatusCode returns HTTPResponse.StatusCode
+
+type VersionTagNameListResponse struct {
+	// Data Tag names, by name.
+	Data []VersionTagNameResponse `json:&#34;data&#34;`
+
+	// Pagination Pagination information.
+	Pagination PaginationResponse `json:&#34;pagination&#34;`
+}
+    VersionTagNameListResponse defines model for VersionTagNameListResponse.
+
+type VersionTagNameResponse struct {
+	// Name A version tag name used on one of the account&#39;s agents.
+	Name string `json:&#34;name&#34;`
+}
+    VersionTagNameResponse defines model for VersionTagNameResponse.
 
 type XAccountId = openapi_types.UUID
     XAccountId defines model for X-Account-Id.
